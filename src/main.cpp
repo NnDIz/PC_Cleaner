@@ -1,0 +1,1375 @@
+﻿#include <windows.h>
+#include <wrl.h>
+#include <WebView2.h>
+
+#include "Cleaner.h"
+
+#include <atomic>
+#include <chrono>
+#include <cctype>
+#include <filesystem>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+using Microsoft::WRL::ComPtr;
+
+// ============================================================
+// GLOBALS
+// ============================================================
+
+HWND g_hWnd = nullptr;
+
+ComPtr<ICoreWebView2Controller> g_controller;
+ComPtr<ICoreWebView2> g_webView;
+
+Cleaner g_cleaner;
+Cleaner g_quickCleaner;
+
+std::atomic<bool> g_closing{ false };
+
+constexpr UINT WM_APP_WEB_MESSAGE =
+    WM_APP + 1;
+
+constexpr UINT WM_APP_SCAN_DONE =
+    WM_APP + 2;
+
+constexpr UINT WM_APP_CLEAN_DONE =
+    WM_APP + 3;
+
+constexpr UINT WM_APP_SCAN_CANCELLED =
+    WM_APP + 4;
+
+constexpr UINT WM_APP_QUICK_SCAN_DONE =
+    WM_APP + 6;
+
+constexpr UINT WM_APP_QUICK_SCAN_CANCELLED =
+    WM_APP + 7;
+
+constexpr UINT WM_APP_QUICK_CLEAN_DONE =
+    WM_APP + 8;
+
+// ============================================================
+// HELPERS
+// ============================================================
+
+std::string WideToUtf8(
+    const std::wstring& text
+)
+{
+    if (text.empty())
+        return {};
+
+    int size =
+        WideCharToMultiByte(
+            CP_UTF8,
+            0,
+            text.data(),
+            static_cast<int>(text.size()),
+            nullptr,
+            0,
+            nullptr,
+            nullptr
+        );
+
+    if (size <= 0)
+        return {};
+
+    std::string result(
+        size,
+        '\0'
+    );
+
+    WideCharToMultiByte(
+        CP_UTF8,
+        0,
+        text.data(),
+        static_cast<int>(text.size()),
+        result.data(),
+        size,
+        nullptr,
+        nullptr
+    );
+
+    return result;
+}
+
+std::wstring Utf8ToWide(
+    const std::string& text
+)
+{
+    if (text.empty())
+        return {};
+
+    int size =
+        MultiByteToWideChar(
+            CP_UTF8,
+            0,
+            text.data(),
+            static_cast<int>(text.size()),
+            nullptr,
+            0
+        );
+
+    if (size <= 0)
+        return {};
+
+    std::wstring result(
+        size,
+        L'\0'
+    );
+
+    MultiByteToWideChar(
+        CP_UTF8,
+        0,
+        text.data(),
+        static_cast<int>(text.size()),
+        result.data(),
+        size
+    );
+
+    return result;
+}
+
+std::string JsonEscape(
+    const std::string& value
+)
+{
+    std::string result;
+
+    for (char c : value)
+    {
+        switch (c)
+        {
+        case '"':
+            result += "\\\"";
+            break;
+
+        case '\\':
+            result += "\\\\";
+            break;
+
+        case '\n':
+            result += "\\n";
+            break;
+
+        case '\r':
+            result += "\\r";
+            break;
+
+        case '\t':
+            result += "\\t";
+            break;
+
+        default:
+            result += c;
+            break;
+        }
+    }
+
+    return result;
+}
+
+const char* CategoryToString(
+    CleanCategory category
+)
+{
+    switch (category)
+    {
+    case CleanCategory::UserTemp:
+        return "userTemp";
+
+    case CleanCategory::WindowsTemp:
+        return "windowsTemp";
+
+    case CleanCategory::Chrome:
+        return "chrome";
+
+    case CleanCategory::Edge:
+        return "edge";
+
+    case CleanCategory::Firefox:
+        return "firefox";
+
+    case CleanCategory::Opera:
+        return "opera";
+
+    case CleanCategory::OperaGX:
+        return "operaGX";
+
+    case CleanCategory::Brave:
+        return "brave";
+
+    case CleanCategory::Vivaldi:
+        return "vivaldi";
+
+    case CleanCategory::Yandex:
+        return "yandex";
+
+    case CleanCategory::Arc:
+        return "arc";
+
+    case CleanCategory::RecycleBin:
+        return "recycleBin";
+
+    default:
+        return "unknown";
+    }
+}
+
+std::vector<CleanCategory> AllCategories()
+{
+    return
+    {
+        CleanCategory::UserTemp,
+        CleanCategory::WindowsTemp,
+        CleanCategory::Chrome,
+        CleanCategory::Edge,
+        CleanCategory::Firefox,
+        CleanCategory::Opera,
+        CleanCategory::OperaGX,
+        CleanCategory::Brave,
+        CleanCategory::Vivaldi,
+        CleanCategory::Yandex,
+        CleanCategory::Arc,
+        CleanCategory::RecycleBin
+    };
+}
+
+std::vector<CleanCategory> QuickCategories()
+{
+    return
+    {
+        CleanCategory::UserTemp,
+        CleanCategory::WindowsTemp,
+        CleanCategory::Chrome,
+        CleanCategory::Edge
+    };
+}
+
+// ============================================================
+// SEND MESSAGE TO WEBVIEW
+// Только UI thread!
+// ============================================================
+
+void SendMessageToWeb(
+    const std::string& message
+)
+{
+    if (g_closing ||
+        !g_webView)
+    {
+        return;
+    }
+
+    std::wstring wide =
+        Utf8ToWide(message);
+
+    if (wide.empty())
+        return;
+
+    g_webView->PostWebMessageAsString(
+        wide.c_str()
+    );
+}
+
+// Фоновый поток вызывает эту функцию.
+// WebView2 напрямую из фонового потока НЕ трогаем.
+
+void QueueWebMessage(
+    const std::string& message
+)
+{
+    if (g_closing ||
+        !g_hWnd)
+    {
+        return;
+    }
+
+    auto* copy =
+        new std::string(message);
+
+    if (!PostMessageW(
+        g_hWnd,
+        WM_APP_WEB_MESSAGE,
+        0,
+        reinterpret_cast<LPARAM>(copy)
+    ))
+    {
+        delete copy;
+    }
+}
+
+// ============================================================
+// PROGRESS LIMITER
+// ============================================================
+
+class ProgressLimiter
+{
+public:
+
+    bool ShouldSend(
+        int percent
+    )
+    {
+        auto now =
+            std::chrono::steady_clock::now();
+
+        if (percent >= 100)
+        {
+            lastPercent = percent;
+            lastTime = now;
+            return true;
+        }
+
+        if (percent == lastPercent)
+            return false;
+
+        auto elapsed =
+            std::chrono::duration_cast<
+                std::chrono::milliseconds
+            >(now - lastTime).count();
+
+        if (elapsed < 100)
+            return false;
+
+        lastPercent = percent;
+        lastTime = now;
+
+        return true;
+    }
+
+private:
+
+    int lastPercent = -1;
+
+    std::chrono::steady_clock::time_point lastTime =
+        std::chrono::steady_clock::now();
+};
+
+// ============================================================
+// RESULTS
+// ============================================================
+
+std::string CategoryResultToJson(
+    const CategoryResult& result
+)
+{
+    std::ostringstream json;
+
+    json
+        << "{"
+        << "\"category\":\""
+        << CategoryToString(
+            result.category
+        )
+        << "\","
+        << "\"name\":\""
+        << JsonEscape(
+            WideToUtf8(result.name)
+        )
+        << "\","
+        << "\"size\":"
+        << result.size
+        << ","
+        << "\"files\":"
+        << result.files
+        << "}";
+
+    return json.str();
+}
+
+std::string ResultsToJson(
+    const std::vector<CategoryResult>& results
+)
+{
+    std::ostringstream json;
+
+    json << "[";
+
+    for (size_t i = 0;
+         i < results.size();
+         ++i)
+    {
+        if (i > 0)
+            json << ",";
+
+        json <<
+            CategoryResultToJson(
+                results[i]
+            );
+    }
+
+    json << "]";
+
+    return json.str();
+}
+
+// ============================================================
+// NORMAL SCAN
+// ============================================================
+
+void StartScan(
+    const std::vector<CleanCategory>& categories
+)
+{
+    if (g_closing)
+        return;
+
+    std::thread(
+        [categories]()
+        {
+            g_cleaner.CancelScan();
+
+            QueueWebMessage(
+                R"({"type":"scanStarted"})"
+            );
+
+            ProgressLimiter limiter;
+
+            auto results =
+                g_cleaner.Scan(
+                    categories,
+                    [&](
+                        int percent,
+                        CleanCategory category,
+                        const std::wstring& name
+                    )
+                    {
+                        if (g_closing)
+                            return;
+
+                        if (!limiter.ShouldSend(
+                            percent
+                        ))
+                        {
+                            return;
+                        }
+
+                        std::ostringstream json;
+
+                        json
+                            << "{"
+                            << "\"type\":\"scanProgress\","
+                            << "\"percent\":"
+                            << percent
+                            << ","
+                            << "\"category\":\""
+                            << CategoryToString(
+                                category
+                            )
+                            << "\","
+                            << "\"name\":\""
+                            << JsonEscape(
+                                WideToUtf8(name)
+                            )
+                            << "\""
+                            << "}";
+
+                        QueueWebMessage(
+                            json.str()
+                        );
+                    }
+                );
+
+            if (g_closing)
+                return;
+
+            if (g_cleaner.IsScanCancelled())
+            {
+                PostMessageW(
+                    g_hWnd,
+                    WM_APP_SCAN_CANCELLED,
+                    0,
+                    0
+                );
+
+                return;
+            }
+
+            std::ostringstream json;
+
+            json
+                << "{"
+                << "\"type\":\"scanResult\","
+                << "\"results\":"
+                << ResultsToJson(results)
+                << "}";
+
+            QueueWebMessage(
+                json.str()
+            );
+
+            PostMessageW(
+                g_hWnd,
+                WM_APP_SCAN_DONE,
+                0,
+                0
+            );
+        }
+    ).detach();
+}
+
+// ============================================================
+// QUICK SCAN
+// ============================================================
+
+void StartQuickScan()
+{
+    if (g_closing)
+        return;
+
+    std::thread(
+        []()
+        {
+            g_quickCleaner.CancelScan();
+
+            QueueWebMessage(
+                R"({"type":"quickScanStarted"})"
+            );
+
+            ProgressLimiter limiter;
+
+            auto results =
+                g_quickCleaner.QuickScan(
+                    [&](
+                        int percent,
+                        CleanCategory category,
+                        const std::wstring& name
+                    )
+                    {
+                        if (g_closing)
+                            return;
+
+                        if (!limiter.ShouldSend(
+                            percent
+                        ))
+                        {
+                            return;
+                        }
+
+                        std::ostringstream json;
+
+                        json
+                            << "{"
+                            << "\"type\":\"quickScanProgress\","
+                            << "\"percent\":"
+                            << percent
+                            << ","
+                            << "\"category\":\""
+                            << CategoryToString(
+                                category
+                            )
+                            << "\","
+                            << "\"name\":\""
+                            << JsonEscape(
+                                WideToUtf8(name)
+                            )
+                            << "\""
+                            << "}";
+
+                        QueueWebMessage(
+                            json.str()
+                        );
+                    }
+                );
+
+            if (g_closing)
+                return;
+
+            if (g_quickCleaner.IsScanCancelled())
+            {
+                PostMessageW(
+                    g_hWnd,
+                    WM_APP_QUICK_SCAN_CANCELLED,
+                    0,
+                    0
+                );
+
+                return;
+            }
+
+            std::ostringstream json;
+
+            json
+                << "{"
+                << "\"type\":\"quickScanResult\","
+                << "\"results\":"
+                << ResultsToJson(results)
+                << "}";
+
+            QueueWebMessage(
+                json.str()
+            );
+
+            PostMessageW(
+                g_hWnd,
+                WM_APP_QUICK_SCAN_DONE,
+                0,
+                0
+            );
+        }
+    ).detach();
+}
+
+// ============================================================
+// CLEAN
+// ============================================================
+
+void StartClean(
+    const std::vector<CleanCategory>& categories
+)
+{
+    if (g_closing)
+        return;
+
+    std::thread(
+        [categories]()
+        {
+            QueueWebMessage(
+                R"({"type":"cleanStarted"})"
+            );
+
+            CleanupResult result =
+                g_cleaner.Clean(
+                    categories
+                );
+
+            if (g_closing)
+                return;
+
+            std::ostringstream json;
+
+            json
+                << "{"
+                << "\"type\":\"cleanResult\","
+                << "\"freed\":"
+                << result.freed
+                << ","
+                << "\"deleted\":"
+                << result.deleted
+                << ","
+                << "\"skipped\":"
+                << result.skipped
+                << "}";
+
+            QueueWebMessage(
+                json.str()
+            );
+
+            PostMessageW(
+                g_hWnd,
+                WM_APP_CLEAN_DONE,
+                0,
+                0
+            );
+        }
+    ).detach();
+}
+
+void StartQuickClean()
+{
+    if (g_closing)
+        return;
+
+    std::thread(
+        []()
+        {
+            QueueWebMessage(
+                R"({"type":"quickCleanStarted"})"
+            );
+
+            CleanupResult result =
+                g_cleaner.QuickClean();
+
+            if (g_closing)
+                return;
+
+            std::ostringstream json;
+
+            json
+                << "{"
+                << "\"type\":\"quickCleanResult\","
+                << "\"freed\":"
+                << result.freed
+                << ","
+                << "\"deleted\":"
+                << result.deleted
+                << ","
+                << "\"skipped\":"
+                << result.skipped
+                << "}";
+
+            QueueWebMessage(
+                json.str()
+            );
+
+            PostMessageW(
+                g_hWnd,
+                WM_APP_QUICK_CLEAN_DONE,
+                0,
+                0
+            );
+        }
+    ).detach();
+}
+
+// ============================================================
+// WEB MESSAGE
+// ============================================================
+
+void HandleWebMessage(
+    const std::wstring& message
+)
+{
+    if (g_closing)
+        return;
+
+    std::string msg =
+        WideToUtf8(message);
+
+    std::string command;
+
+    // --------------------------------------------------------
+    // Direct command
+    // --------------------------------------------------------
+
+    if (
+        msg == "quickScan" ||
+        msg == "quickClean" ||
+        msg == "scan" ||
+        msg == "clean" ||
+        msg == "cancelScan" ||
+        msg == "scanQuick" ||
+        msg == "startQuickScan" ||
+        msg == "startQuickClean" ||
+        msg == "startScan" ||
+        msg == "startClean"
+    )
+    {
+        command = msg;
+    }
+
+    // --------------------------------------------------------
+    // JSON command
+    // --------------------------------------------------------
+
+    else if (
+        !msg.empty() &&
+        msg.front() == '{'
+    )
+    {
+        auto Extract =
+            [&](const std::string& key)
+            -> std::string
+            {
+                std::string pattern =
+                    "\"" + key + "\"";
+
+                size_t pos =
+                    msg.find(pattern);
+
+                if (pos == std::string::npos)
+                    return {};
+
+                pos =
+                    msg.find(
+                        ':',
+                        pos + pattern.length()
+                    );
+
+                if (pos == std::string::npos)
+                    return {};
+
+                pos++;
+
+                while (
+                    pos < msg.size() &&
+                    std::isspace(
+                        static_cast<unsigned char>(
+                            msg[pos]
+                        )
+                    )
+                )
+                {
+                    pos++;
+                }
+
+                if (
+                    pos < msg.size() &&
+                    msg[pos] == '"'
+                )
+                {
+                    pos++;
+
+                    size_t end =
+                        msg.find(
+                            '"',
+                            pos
+                        );
+
+                    if (
+                        end !=
+                        std::string::npos
+                    )
+                    {
+                        return msg.substr(
+                            pos,
+                            end - pos
+                        );
+                    }
+                }
+
+                return {};
+            };
+
+        command =
+            Extract("type");
+
+        if (command.empty())
+            command = Extract("action");
+
+        if (command.empty())
+            command = Extract("command");
+    }
+
+    // --------------------------------------------------------
+    // Normalize
+    // --------------------------------------------------------
+
+    for (char& c : command)
+    {
+        c =
+            static_cast<char>(
+                std::tolower(
+                    static_cast<unsigned char>(c)
+                )
+            );
+    }
+
+    // --------------------------------------------------------
+    // QUICK SCAN
+    // --------------------------------------------------------
+
+    if (
+        command == "quickscan" ||
+        command == "startquickscan" ||
+        command == "scanquick" ||
+        command == "quick_scan"
+    )
+    {
+        StartQuickScan();
+        return;
+    }
+
+    // --------------------------------------------------------
+    // QUICK CLEAN
+    // --------------------------------------------------------
+
+    if (
+        command == "quickclean" ||
+        command == "startquickclean" ||
+        command == "quick_clean"
+    )
+    {
+        StartQuickClean();
+        return;
+    }
+
+    // --------------------------------------------------------
+    // DEEP SCAN
+    // --------------------------------------------------------
+
+    if (
+        command == "scan" ||
+        command == "startscan" ||
+        command == "deepscan" ||
+        command == "startdeepscan"
+    )
+    {
+        StartScan(
+            AllCategories()
+        );
+
+        return;
+    }
+
+    // --------------------------------------------------------
+    // QUICK/SELECTED SCAN
+    // --------------------------------------------------------
+
+    if (
+        command == "scanquick"
+    )
+    {
+        StartScan(
+            QuickCategories()
+        );
+
+        return;
+    }
+
+    // --------------------------------------------------------
+    // DEEP CLEAN
+    // --------------------------------------------------------
+
+    if (
+        command == "clean" ||
+        command == "startclean" ||
+        command == "deepclean" ||
+        command == "startdeepclean"
+    )
+    {
+        StartClean(
+            AllCategories()
+        );
+
+        return;
+    }
+
+    // --------------------------------------------------------
+    // CANCEL
+    // --------------------------------------------------------
+
+    if (
+        command == "cancelscan" ||
+        command == "cancel" ||
+        command == "stopscan"
+    )
+    {
+        g_cleaner.CancelScan();
+        g_quickCleaner.CancelScan();
+
+        return;
+    }
+
+    // --------------------------------------------------------
+    // UNKNOWN
+    // --------------------------------------------------------
+
+    std::ostringstream json;
+
+    json
+        << "{"
+        << "\"type\":\"error\","
+        << "\"message\":\"Unknown command: "
+        << JsonEscape(msg)
+        << "\""
+        << "}";
+
+    QueueWebMessage(
+        json.str()
+    );
+}
+
+// ============================================================
+// RESIZE
+// ============================================================
+
+void ResizeWebView()
+{
+    if (
+        !g_controller ||
+        !g_hWnd
+    )
+    {
+        return;
+    }
+
+    RECT bounds{};
+
+    GetClientRect(
+        g_hWnd,
+        &bounds
+    );
+
+    g_controller->put_Bounds(
+        bounds
+    );
+}
+
+// ============================================================
+// WINDOW
+// ============================================================
+
+LRESULT CALLBACK WindowProc(
+    HWND hwnd,
+    UINT msg,
+    WPARAM wParam,
+    LPARAM lParam
+)
+{
+    switch (msg)
+    {
+    // --------------------------------------------------------
+    // WebView message from worker thread
+    // --------------------------------------------------------
+
+    case WM_APP_WEB_MESSAGE:
+    {
+        auto* message =
+            reinterpret_cast<std::string*>(
+                lParam
+            );
+
+        if (message)
+        {
+            SendMessageToWeb(
+                *message
+            );
+
+            delete message;
+        }
+
+        return 0;
+    }
+
+    // --------------------------------------------------------
+    // Resize
+    // --------------------------------------------------------
+
+    case WM_SIZE:
+
+        ResizeWebView();
+
+        return 0;
+
+    // --------------------------------------------------------
+    // Scan cancelled
+    // --------------------------------------------------------
+
+    case WM_APP_SCAN_CANCELLED:
+
+        SendMessageToWeb(
+            R"({"type":"scanCancelled"})"
+        );
+
+        return 0;
+
+    // --------------------------------------------------------
+    // Quick scan cancelled
+    // --------------------------------------------------------
+
+    case WM_APP_QUICK_SCAN_CANCELLED:
+
+        SendMessageToWeb(
+            R"({"type":"quickScanCancelled"})"
+        );
+
+        return 0;
+
+    // --------------------------------------------------------
+    // Close
+    // --------------------------------------------------------
+
+    case WM_CLOSE:
+
+        g_closing = true;
+
+        g_cleaner.CancelScan();
+        g_quickCleaner.CancelScan();
+
+        DestroyWindow(
+            hwnd
+        );
+
+        return 0;
+
+    // --------------------------------------------------------
+    // Destroy
+    // --------------------------------------------------------
+
+    case WM_DESTROY:
+
+        g_webView.Reset();
+        g_controller.Reset();
+
+        PostQuitMessage(
+            0
+        );
+
+        return 0;
+    }
+
+    return DefWindowProcW(
+        hwnd,
+        msg,
+        wParam,
+        lParam
+    );
+}
+
+// ============================================================
+// MAIN
+// ============================================================
+
+int WINAPI wWinMain(
+    HINSTANCE hInstance,
+    HINSTANCE,
+    PWSTR,
+    int nCmdShow
+)
+{
+    HRESULT hr =
+        CoInitializeEx(
+            nullptr,
+            COINIT_APARTMENTTHREADED
+        );
+
+    if (FAILED(hr))
+        return 1;
+
+    const wchar_t CLASS_NAME[] =
+        L"PC_Cleaner_Window";
+
+    WNDCLASSW wc{};
+
+    wc.lpfnWndProc =
+        WindowProc;
+
+    wc.hInstance =
+        hInstance;
+
+    wc.lpszClassName =
+        CLASS_NAME;
+
+    wc.hCursor =
+        LoadCursorW(
+            nullptr,
+            MAKEINTRESOURCEW(32512)
+        );
+
+    RegisterClassW(
+        &wc
+    );
+
+    g_hWnd =
+        CreateWindowExW(
+            0,
+            CLASS_NAME,
+            L"PC Cleaner",
+            WS_OVERLAPPEDWINDOW,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            1280,
+            800,
+            nullptr,
+            nullptr,
+            hInstance,
+            nullptr
+        );
+
+    if (!g_hWnd)
+    {
+        CoUninitialize();
+        return 1;
+    }
+
+    ShowWindow(
+        g_hWnd,
+        nCmdShow
+    );
+
+    UpdateWindow(
+        g_hWnd
+    );
+
+    // --------------------------------------------------------
+    // WebView2
+    // --------------------------------------------------------
+
+    hr =
+        CreateCoreWebView2EnvironmentWithOptions(
+            nullptr,
+            nullptr,
+            nullptr,
+
+            Microsoft::WRL::Callback<
+                ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler
+            >(
+                [](
+                    HRESULT result,
+                    ICoreWebView2Environment* environment
+                )
+                -> HRESULT
+                {
+                    if (
+                        FAILED(result) ||
+                        !environment ||
+                        g_closing
+                    )
+                    {
+                        return E_FAIL;
+                    }
+
+                    return
+                        environment->CreateCoreWebView2Controller(
+                            g_hWnd,
+
+                            Microsoft::WRL::Callback<
+                                ICoreWebView2CreateCoreWebView2ControllerCompletedHandler
+                            >(
+                                [](
+                                    HRESULT result,
+                                    ICoreWebView2Controller* controller
+                                )
+                                -> HRESULT
+                                {
+                                    if (
+                                        FAILED(result) ||
+                                        !controller ||
+                                        g_closing
+                                    )
+                                    {
+                                        return E_FAIL;
+                                    }
+
+                                    g_controller =
+                                        controller;
+
+                                    HRESULT hr =
+                                        g_controller->get_CoreWebView2(
+                                            &g_webView
+                                        );
+
+                                    if (FAILED(hr))
+                                        return hr;
+
+                                    // --------------------------------------------
+                                    // WebMessageReceived
+                                    // --------------------------------------------
+
+                                    g_webView->
+                                        add_WebMessageReceived(
+                                            Microsoft::WRL::Callback<
+                                                ICoreWebView2WebMessageReceivedEventHandler
+                                            >(
+                                                [](
+                                                    ICoreWebView2*,
+                                                    ICoreWebView2WebMessageReceivedEventArgs* args
+                                                )
+                                                -> HRESULT
+                                                {
+                                                    if (
+                                                        !args ||
+                                                        g_closing
+                                                    )
+                                                    {
+                                                        return S_OK;
+                                                    }
+
+                                                    LPWSTR message =
+                                                        nullptr;
+
+                                                    HRESULT hr =
+                                                        args->
+                                                        TryGetWebMessageAsString(
+                                                            &message
+                                                        );
+
+                                                    if (
+                                                        SUCCEEDED(hr) &&
+                                                        message
+                                                    )
+                                                    {
+                                                        HandleWebMessage(
+                                                            std::wstring(
+                                                                message
+                                                            )
+                                                        );
+
+                                                        CoTaskMemFree(
+                                                            message
+                                                        );
+                                                    }
+
+                                                    return S_OK;
+                                                }
+                                            ).Get(),
+                                            nullptr
+                                        );
+
+                                    // --------------------------------------------
+                                    // Bounds
+                                    // --------------------------------------------
+
+                                    ResizeWebView();
+
+                                    // --------------------------------------------
+                                    // UI path
+                                    // --------------------------------------------
+
+                                    wchar_t exePath[MAX_PATH]{};
+
+                                    GetModuleFileNameW(
+                                        nullptr,
+                                        exePath,
+                                        MAX_PATH
+                                    );
+
+                                    std::filesystem::path executable(
+                                        exePath
+                                    );
+
+                                    std::filesystem::path uiPath =
+                                        executable.parent_path()
+                                        / L"ui"
+                                        / L"index.html";
+
+                                    std::wstring url =
+                                        L"file:///"
+                                        +
+                                        uiPath.generic_wstring();
+
+                                    return
+                                        g_webView->Navigate(
+                                            url.c_str()
+                                        );
+                                }
+                            ).Get()
+                        );
+                }
+            ).Get()
+        );
+
+    if (FAILED(hr))
+    {
+        DestroyWindow(
+            g_hWnd
+        );
+
+        CoUninitialize();
+
+        return 1;
+    }
+
+    // --------------------------------------------------------
+    // MESSAGE LOOP
+    // --------------------------------------------------------
+
+    MSG msg{};
+
+    while (
+        GetMessageW(
+            &msg,
+            nullptr,
+            0,
+            0
+        ) > 0
+    )
+    {
+        TranslateMessage(
+            &msg
+        );
+
+        DispatchMessageW(
+            &msg
+        );
+    }
+
+    CoUninitialize();
+
+    return 0;
+}

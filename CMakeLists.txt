@@ -1,0 +1,54 @@
+﻿cmake_minimum_required(VERSION 3.20)
+
+project(PC_Cleaner)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+set(WEBVIEW2_ROOT
+    "${CMAKE_SOURCE_DIR}/third_party/WebView2"
+)
+
+set(WEBVIEW2_INCLUDE
+    "${WEBVIEW2_ROOT}/build/native/include"
+)
+
+set(WEBVIEW2_LIB
+    "${WEBVIEW2_ROOT}/build/native/x64/WebView2Loader.dll.lib"
+)
+
+set(WEBVIEW2_DLL
+    "${WEBVIEW2_ROOT}/build/native/x64/WebView2Loader.dll"
+)
+
+add_executable(PC_Cleaner WIN32
+    src/main.cpp
+    src/Cleaner.cpp
+    src/Cleaner.h
+)
+
+target_include_directories(PC_Cleaner PRIVATE
+    "${WEBVIEW2_INCLUDE}"
+    "${CMAKE_SOURCE_DIR}/src"
+)
+
+target_link_libraries(PC_Cleaner PRIVATE
+    "${WEBVIEW2_LIB}"
+    ole32
+    oleaut32
+    user32
+    shlwapi
+    shell32
+)
+
+add_custom_command(TARGET PC_Cleaner POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/ui"
+        "$<TARGET_FILE_DIR:PC_Cleaner>/ui"
+)
+
+add_custom_command(TARGET PC_Cleaner POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${WEBVIEW2_DLL}"
+        "$<TARGET_FILE_DIR:PC_Cleaner>/WebView2Loader.dll"
+)

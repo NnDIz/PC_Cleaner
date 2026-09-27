@@ -1,0 +1,690 @@
+﻿#include "Cleaner.h"
+
+#include <windows.h>
+#include <shlobj.h>
+
+#include <system_error>
+#include <algorithm>
+
+namespace fs = std::filesystem;
+
+namespace
+{
+    std::uintmax_t GetFileSize(
+        const fs::path& path)
+    {
+        std::error_code ec;
+
+        const auto size =
+            fs::file_size(path, ec);
+
+        if (ec)
+            return 0;
+
+        return size;
+    }
+
+    bool IsCacheDirectory(
+        const std::wstring& name)
+    {
+        return
+            name == L"Cache" ||
+            name == L"Code Cache" ||
+            name == L"GPUCache" ||
+            name == L"Service Worker";
+    }
+
+    bool IsSelected(
+        const std::vector<CleanCategory>& categories,
+        CleanCategory category)
+    {
+        return std::find(
+            categories.begin(),
+            categories.end(),
+            category
+        ) != categories.end();
+    }
+}
+
+CategoryResult Cleaner::ScanFolder(
+    CleanCategory category,
+    const std::wstring& name,
+    const fs::path& folder)
+{
+    CategoryResult result;
+
+    result.category = category;
+    result.name = name;
+
+    std::error_code ec;
+
+    if (!fs::exists(folder, ec) || ec)
+        return result;
+
+    fs::recursive_directory_iterator iterator(
+        folder,
+        fs::directory_options::skip_permission_denied,
+        ec
+    );
+
+    fs::recursive_directory_iterator end;
+
+    while (iterator != end)
+    {
+        if (ec)
+        {
+            ec.clear();
+            iterator.increment(ec);
+            continue;
+        }
+
+        const fs::directory_entry& entry = *iterator;
+
+        std::error_code typeEc;
+
+        if (entry.is_symlink(typeEc))
+        {
+            iterator.disable_recursion_pending();
+
+            iterator.increment(ec);
+            continue;
+        }
+
+        if (entry.is_regular_file(typeEc) && !typeEc)
+        {
+            const auto size =
+                GetFileSize(entry.path());
+
+            result.size += size;
+            result.files++;
+
+            result.filesToDelete.push_back(
+                entry.path()
+            );
+        }
+
+        iterator.increment(ec);
+    }
+
+    return result;
+}
+
+void Cleaner::ScanBrowser(
+    std::vector<CategoryResult>& results,
+    CleanCategory category,
+    const std::wstring& name,
+    const fs::path& root)
+{
+    std::error_code ec;
+
+    if (!fs::exists(root, ec) || ec)
+        return;
+
+    fs::directory_iterator iterator(
+        root,
+        fs::directory_options::skip_permission_denied,
+        ec
+    );
+
+    fs::directory_iterator end;
+
+    while (iterator != end)
+    {
+        if (ec)
+        {
+            ec.clear();
+            iterator.increment(ec);
+            continue;
+        }
+
+        const auto& entry = *iterator;
+
+        std::error_code typeEc;
+
+        if (!entry.is_directory(typeEc) || typeEc)
+        {
+            iterator.increment(ec);
+            continue;
+        }
+
+        const std::wstring folderName =
+            entry.path().filename().wstring();
+
+        if (
+            folderName == L"Default" ||
+            folderName.rfind(L"Profile ", 0) == 0 ||
+            folderName.rfind(L"Guest Profile", 0) == 0
+        )
+        {
+            fs::directory_iterator cacheIterator(
+                entry.path(),
+                fs::directory_options::skip_permission_denied,
+                ec
+            );
+
+            fs::directory_iterator cacheEnd;
+
+            while (cacheIterator != cacheEnd)
+            {
+                if (ec)
+                {
+                    ec.clear();
+                    cacheIterator.increment(ec);
+                    continue;
+                }
+
+                const auto& cacheEntry =
+                    *cacheIterator;
+
+                std::error_code cacheTypeEc;
+
+                if (
+                    cacheEntry.is_directory(cacheTypeEc) &&
+                    !cacheTypeEc
+                )
+                {
+                    const std::wstring cacheName =
+                        cacheEntry.path()
+                            .filename()
+                            .wstring();
+
+                    if (IsCacheDirectory(cacheName))
+                    {
+                        results.push_back(
+                            ScanFolder(
+                                category,
+                                name,
+                                cacheEntry.path()
+                            )
+                        );
+                    }
+                }
+
+                cacheIterator.increment(ec);
+            }
+        }
+
+        iterator.increment(ec);
+    }
+}
+
+void Cleaner::ScanFirefox(
+    std::vector<CategoryResult>& results)
+{
+    wchar_t localAppData[MAX_PATH]{};
+
+    DWORD length =
+        GetEnvironmentVariableW(
+            L"LOCALAPPDATA",
+            localAppData,
+            MAX_PATH
+        );
+
+    if (length == 0)
+        return;
+
+    fs::path profiles =
+        fs::path(localAppData) /
+        L"Mozilla/Firefox/Profiles";
+
+    std::error_code ec;
+
+    if (!fs::exists(profiles, ec) || ec)
+        return;
+
+    fs::directory_iterator iterator(
+        profiles,
+        fs::directory_options::skip_permission_denied,
+        ec
+    );
+
+    fs::directory_iterator end;
+
+    while (iterator != end)
+    {
+        if (ec)
+        {
+            ec.clear();
+            iterator.increment(ec);
+            continue;
+        }
+
+        const auto& entry = *iterator;
+
+        std::error_code typeEc;
+
+        if (
+            entry.is_directory(typeEc) &&
+            !typeEc
+        )
+        {
+            const fs::path cache =
+                entry.path() / L"cache2";
+
+            std::error_code cacheEc;
+
+            if (
+                fs::exists(cache, cacheEc) &&
+                !cacheEc
+            )
+            {
+                results.push_back(
+                    ScanFolder(
+                        CleanCategory::Firefox,
+                        L"Firefox",
+                        cache
+                    )
+                );
+            }
+        }
+
+        iterator.increment(ec);
+    }
+}
+
+std::vector<CategoryResult> Cleaner::Scan(
+    const std::vector<CleanCategory>& categories)
+{
+    lastResults.clear();
+
+    wchar_t localAppData[MAX_PATH]{};
+    wchar_t appData[MAX_PATH]{};
+
+    GetEnvironmentVariableW(
+        L"LOCALAPPDATA",
+        localAppData,
+        MAX_PATH
+    );
+
+    GetEnvironmentVariableW(
+        L"APPDATA",
+        appData,
+        MAX_PATH
+    );
+
+    /*
+        USER TEMP
+    */
+
+    if (IsSelected(
+        categories,
+        CleanCategory::UserTemp))
+    {
+        wchar_t* userProfile = nullptr;
+
+        if (
+            SUCCEEDED(
+                SHGetKnownFolderPath(
+                    FOLDERID_Profile,
+                    0,
+                    nullptr,
+                    &userProfile
+                )
+            )
+        )
+        {
+            fs::path temp =
+                fs::path(userProfile) /
+                L"AppData/Local/Temp";
+
+            lastResults.push_back(
+                ScanFolder(
+                    CleanCategory::UserTemp,
+                    L"Временные файлы",
+                    temp
+                )
+            );
+
+            CoTaskMemFree(userProfile);
+        }
+    }
+
+    /*
+        WINDOWS TEMP
+    */
+
+    if (IsSelected(
+        categories,
+        CleanCategory::WindowsTemp))
+    {
+        lastResults.push_back(
+            ScanFolder(
+                CleanCategory::WindowsTemp,
+                L"Windows Temp",
+                L"C:\\Windows\\Temp"
+            )
+        );
+    }
+
+    /*
+        CHROME
+    */
+
+    if (IsSelected(
+        categories,
+        CleanCategory::Chrome))
+    {
+        ScanBrowser(
+            lastResults,
+            CleanCategory::Chrome,
+            L"Chrome",
+            fs::path(localAppData) /
+            L"Google/Chrome/User Data"
+        );
+    }
+
+    /*
+        EDGE
+    */
+
+    if (IsSelected(
+        categories,
+        CleanCategory::Edge))
+    {
+        ScanBrowser(
+            lastResults,
+            CleanCategory::Edge,
+            L"Edge",
+            fs::path(localAppData) /
+            L"Microsoft/Edge/User Data"
+        );
+    }
+
+    /*
+        BRAVE
+    */
+
+    if (IsSelected(
+        categories,
+        CleanCategory::Brave))
+    {
+        ScanBrowser(
+            lastResults,
+            CleanCategory::Brave,
+            L"Brave",
+            fs::path(localAppData) /
+            L"BraveSoftware/Brave-Browser/User Data"
+        );
+    }
+
+    /*
+        VIVALDI
+    */
+
+    if (IsSelected(
+        categories,
+        CleanCategory::Vivaldi))
+    {
+        ScanBrowser(
+            lastResults,
+            CleanCategory::Vivaldi,
+            L"Vivaldi",
+            fs::path(localAppData) /
+            L"Vivaldi/User Data"
+        );
+    }
+
+    /*
+        YANDEX
+    */
+
+    if (IsSelected(
+        categories,
+        CleanCategory::Yandex))
+    {
+        ScanBrowser(
+            lastResults,
+            CleanCategory::Yandex,
+            L"Яндекс Браузер",
+            fs::path(localAppData) /
+            L"Yandex/YandexBrowser/User Data"
+        );
+    }
+
+    /*
+        ARC
+    */
+
+    if (IsSelected(
+        categories,
+        CleanCategory::Arc))
+    {
+        ScanBrowser(
+            lastResults,
+            CleanCategory::Arc,
+            L"Arc",
+            fs::path(localAppData) /
+            L"Arc/User Data"
+        );
+    }
+
+    /*
+        OPERA
+    */
+
+    if (IsSelected(
+        categories,
+        CleanCategory::Opera))
+    {
+        const fs::path opera =
+            fs::path(appData) /
+            L"Opera Software/Opera Stable";
+
+        if (fs::exists(opera))
+        {
+            lastResults.push_back(
+                ScanFolder(
+                    CleanCategory::Opera,
+                    L"Opera",
+                    opera / L"Cache"
+                )
+            );
+
+            lastResults.push_back(
+                ScanFolder(
+                    CleanCategory::Opera,
+                    L"Opera",
+                    opera / L"Code Cache"
+                )
+            );
+
+            lastResults.push_back(
+                ScanFolder(
+                    CleanCategory::Opera,
+                    L"Opera",
+                    opera / L"GPUCache"
+                )
+            );
+        }
+    }
+
+    /*
+        OPERA GX
+    */
+
+    if (IsSelected(
+        categories,
+        CleanCategory::OperaGX))
+    {
+        const fs::path operaGX =
+            fs::path(appData) /
+            L"Opera Software/Opera GX Stable";
+
+        if (fs::exists(operaGX))
+        {
+            lastResults.push_back(
+                ScanFolder(
+                    CleanCategory::OperaGX,
+                    L"Opera GX",
+                    operaGX / L"Cache"
+                )
+            );
+
+            lastResults.push_back(
+                ScanFolder(
+                    CleanCategory::OperaGX,
+                    L"Opera GX",
+                    operaGX / L"Code Cache"
+                )
+            );
+
+            lastResults.push_back(
+                ScanFolder(
+                    CleanCategory::OperaGX,
+                    L"Opera GX",
+                    operaGX / L"GPUCache"
+                )
+            );
+        }
+    }
+
+    /*
+        FIREFOX
+    */
+
+    if (IsSelected(
+        categories,
+        CleanCategory::Firefox))
+    {
+        ScanFirefox(lastResults);
+    }
+
+    /*
+        RECYCLE BIN
+    */
+
+    if (IsSelected(
+        categories,
+        CleanCategory::RecycleBin))
+    {
+        SHQUERYRBINFO recycleInfo{};
+
+        recycleInfo.cbSize =
+            sizeof(SHQUERYRBINFO);
+
+        if (
+            SUCCEEDED(
+                SHQueryRecycleBinW(
+                    nullptr,
+                    &recycleInfo
+                )
+            )
+        )
+        {
+            CategoryResult result;
+
+            result.category =
+                CleanCategory::RecycleBin;
+
+            result.name =
+                L"Корзина";
+
+            result.size =
+                static_cast<std::uintmax_t>(
+                    recycleInfo.i64Size
+                );
+
+            result.files =
+                static_cast<std::uint64_t>(
+                    recycleInfo.i64NumItems
+                );
+
+            lastResults.push_back(result);
+        }
+    }
+
+    return lastResults;
+}
+
+CleanupResult Cleaner::Clean(
+    const std::vector<CleanCategory>& categories)
+{
+    CleanupResult result;
+
+    for (const auto category : categories)
+    {
+        if (
+            category ==
+            CleanCategory::RecycleBin
+        )
+        {
+            std::uintmax_t recycleSize = 0;
+            std::uint64_t recycleFiles = 0;
+
+            for (const auto& item : lastResults)
+            {
+                if (
+                    item.category ==
+                    CleanCategory::RecycleBin
+                )
+                {
+                    recycleSize =
+                        item.size;
+
+                    recycleFiles =
+                        item.files;
+
+                    break;
+                }
+            }
+
+            HRESULT hr =
+                SHEmptyRecycleBinW(
+                    nullptr,
+                    nullptr,
+                    SHERB_NOCONFIRMATION |
+                    SHERB_NOPROGRESSUI |
+                    SHERB_NOSOUND
+                );
+
+            if (SUCCEEDED(hr))
+            {
+                result.freed +=
+                    recycleSize;
+
+                result.deleted +=
+                    recycleFiles;
+            }
+            else
+            {
+                result.skipped +=
+                    recycleFiles;
+            }
+
+            continue;
+        }
+
+        for (const auto& item : lastResults)
+        {
+            if (item.category != category)
+                continue;
+
+            for (const auto& file :
+                 item.filesToDelete)
+            {
+                std::error_code ec;
+
+                const auto size =
+                    GetFileSize(file);
+
+                if (
+                    fs::remove(
+                        file,
+                        ec
+                    ) &&
+                    !ec
+                )
+                {
+                    result.freed += size;
+                    result.deleted++;
+                }
+                else
+                {
+                    result.skipped++;
+                }
+            }
+        }
+    }
+
+    return result;
+}

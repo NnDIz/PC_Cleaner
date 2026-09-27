@@ -1,0 +1,788 @@
+#include <windows.h>
+#include <wrl.h>
+#include <WebView2.h>
+
+#include <filesystem>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <thread>
+#include <memory>
+#include <algorithm>
+
+#include "Cleaner.h"
+
+#pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "oleaut32.lib")
+#pragma comment(lib, "user32.lib")
+#pragma comment(lib, "shlwapi.lib")
+#pragma comment(lib, "shell32.lib")
+
+using namespace Microsoft::WRL;
+
+HWND g_hWnd = nullptr;
+
+ComPtr<ICoreWebView2Controller> g_controller;
+ComPtr<ICoreWebView2> g_webView;
+
+Cleaner g_cleaner;
+
+constexpr UINT WM_APP_SCAN_DONE =
+    WM_APP + 1;
+
+constexpr UINT WM_APP_CLEAN_DONE =
+    WM_APP + 2;
+
+
+// ============================================================
+// APP DIRECTORY
+// ============================================================
+
+std::wstring GetAppDirectory()
+{
+    wchar_t buffer[MAX_PATH]{};
+
+    GetModuleFileNameW(
+        nullptr,
+        buffer,
+        MAX_PATH
+    );
+
+    return std::filesystem::path(
+        buffer
+    ).parent_path().wstring();
+}
+
+
+// ============================================================
+// JSON
+// ============================================================
+
+std::wstring JsonEscape(
+    const std::wstring& input)
+{
+    std::wstring output;
+
+    for (wchar_t c : input)
+    {
+        if (c == L'\\')
+            output += L"\\\\";
+
+        else if (c == L'"')
+            output += L"\\\"";
+
+        else if (c == L'\n')
+            output += L"\\n";
+
+        else if (c == L'\r')
+            output += L"\\r";
+
+        else
+            output += c;
+    }
+
+    return output;
+}
+
+
+std::wstring BuildScanJson(
+    const std::vector<CategoryResult>& results)
+{
+    std::wstringstream json;
+
+    std::uintmax_t totalSize = 0;
+    std::uint64_t totalFiles = 0;
+
+    json
+        << L"{"
+        << L"\"type\":\"scanResult\","
+        << L"\"categories\":[";
+
+    bool first = true;
+
+    for (const auto& item : results)
+    {
+        totalSize += item.size;
+        totalFiles += item.files;
+
+        if (!first)
+            json << L",";
+
+        first = false;
+
+        json
+            << L"{"
+            << L"\"category\":"
+            << static_cast<int>(
+                item.category
+            )
+            << L","
+            << L"\"name\":\""
+            << JsonEscape(item.name)
+            << L"\","
+            << L"\"size\":"
+            << item.size
+            << L","
+            << L"\"files\":"
+            << item.files
+            << L"}";
+    }
+
+    json
+        << L"],"
+        << L"\"totalSize\":"
+        << totalSize
+        << L","
+        << L"\"totalFiles\":"
+        << totalFiles
+        << L"}";
+
+    return json.str();
+}
+
+
+// ============================================================
+// CATEGORY PARSING
+// ============================================================
+
+CleanCategory CategoryFromNumber(
+    int value)
+{
+    switch (value)
+    {
+    case 0:
+        return CleanCategory::UserTemp;
+
+    case 1:
+        return CleanCategory::WindowsTemp;
+
+    case 2:
+        return CleanCategory::Chrome;
+
+    case 3:
+        return CleanCategory::Edge;
+
+    case 4:
+        return CleanCategory::Firefox;
+
+    case 5:
+        return CleanCategory::Opera;
+
+    case 6:
+        return CleanCategory::OperaGX;
+
+    case 7:
+        return CleanCategory::Brave;
+
+    case 8:
+        return CleanCategory::Vivaldi;
+
+    case 9:
+        return CleanCategory::Yandex;
+
+    case 10:
+        return CleanCategory::Arc;
+
+    case 11:
+        return CleanCategory::RecycleBin;
+
+    default:
+        return CleanCategory::UserTemp;
+    }
+}
+
+
+std::vector<CleanCategory> ParseCategories(
+    const std::wstring& message)
+{
+    std::vector<CleanCategory> result;
+
+    if (message.rfind(L"clean:", 0) != 0)
+        return result;
+
+    const std::wstring values =
+        message.substr(6);
+
+    std::wstringstream stream(values);
+
+    std::wstring value;
+
+    while (
+        std::getline(
+            stream,
+            value,
+            L','))
+    {
+        try
+        {
+            int number =
+                std::stoi(value);
+
+            if (number >= 0 && number <= 11)
+            {
+                result.push_back(
+                    CategoryFromNumber(number)
+                );
+            }
+        }
+        catch (...)
+        {
+        }
+    }
+
+    return result;
+}
+
+
+// ============================================================
+// WEBVIEW2
+// ============================================================
+
+void SendMessageToWeb(
+    const std::wstring& message)
+{
+    if (!g_webView)
+        return;
+
+    g_webView->PostWebMessageAsString(
+        message.c_str()
+    );
+}
+
+
+// ============================================================
+// SCAN
+// ============================================================
+
+void StartScan(
+    const std::vector<CleanCategory>& categories)
+{
+    SendMessageToWeb(
+        L"{\"type\":\"scanStarted\"}"
+    );
+
+    std::thread(
+        [categories]
+        {
+            /*
+                Cleaner.Scan() получает актуальное состояние
+                файловой системы.
+
+                Затем оставляем только выбранные категории.
+            */
+
+            auto results =
+                g_cleaner.Scan(categories);
+
+            std::wstring json =
+                BuildScanJson(results);
+
+            auto* result =
+                new std::wstring(
+                    std::move(json)
+                );
+
+            if (!PostMessageW(
+                g_hWnd,
+                WM_APP_SCAN_DONE,
+                0,
+                reinterpret_cast<LPARAM>(
+                    result
+                )
+            ))
+            {
+                delete result;
+            }
+        }
+    ).detach();
+}
+
+
+// ============================================================
+// CLEAN
+// ============================================================
+
+void StartClean(
+    const std::vector<CleanCategory>& categories)
+{
+    SendMessageToWeb(
+        L"{\"type\":\"cleanStarted\"}"
+    );
+
+    std::thread(
+        [categories]
+        {
+            const auto result =
+                g_cleaner.Clean(
+                    categories
+                );
+
+            auto* cleanup =
+                new CleanupResult(result);
+
+            if (!PostMessageW(
+                g_hWnd,
+                WM_APP_CLEAN_DONE,
+                0,
+                reinterpret_cast<LPARAM>(
+                    cleanup
+                )
+            ))
+            {
+                delete cleanup;
+            }
+        }
+    ).detach();
+}
+
+
+// ============================================================
+// WEB MESSAGE
+// ============================================================
+
+void HandleWebMessage(
+    const std::wstring& message)
+{
+    /*
+        JS отправляет:
+
+        scan:0,2,3
+
+        где:
+        0 = User Temp
+        2 = Chrome
+        3 = Edge
+    */
+
+    if (message.rfind(
+            L"scan:",
+            0) == 0)
+    {
+        const auto categories =
+            ParseCategories(
+                L"clean:" +
+                message.substr(5)
+            );
+
+        if (categories.empty())
+        {
+            SendMessageToWeb(
+                L"{\"type\":\"error\","
+                L"\"message\":\"Выберите хотя бы одну категорию.\"}"
+            );
+
+            return;
+        }
+
+        StartScan(categories);
+
+        return;
+    }
+
+
+    /*
+        JS отправляет:
+
+        clean:0,2,3
+    */
+
+    if (message.rfind(
+            L"clean:",
+            0) == 0)
+    {
+        const auto categories =
+            ParseCategories(message);
+
+        if (categories.empty())
+        {
+            SendMessageToWeb(
+                L"{\"type\":\"error\","
+                L"\"message\":\"Выберите хотя бы одну категорию.\"}"
+            );
+
+            return;
+        }
+
+        StartClean(categories);
+
+        return;
+    }
+}
+
+
+// ============================================================
+// WINDOW PROCEDURE
+// ============================================================
+
+LRESULT CALLBACK WindowProc(
+    HWND hwnd,
+    UINT message,
+    WPARAM wParam,
+    LPARAM lParam)
+{
+    switch (message)
+    {
+    case WM_APP_SCAN_DONE:
+    {
+        auto* result =
+            reinterpret_cast<std::wstring*>(
+                lParam
+            );
+
+        if (result)
+        {
+            SendMessageToWeb(
+                *result
+            );
+
+            delete result;
+        }
+
+        return 0;
+    }
+
+
+    case WM_APP_CLEAN_DONE:
+    {
+        auto* result =
+            reinterpret_cast<CleanupResult*>(
+                lParam
+            );
+
+        if (result)
+        {
+            std::wstringstream json;
+
+            json
+                << L"{"
+                << L"\"type\":\"cleanResult\","
+                << L"\"freed\":"
+                << result->freed
+                << L","
+                << L"\"deleted\":"
+                << result->deleted
+                << L","
+                << L"\"skipped\":"
+                << result->skipped
+                << L"}";
+
+            SendMessageToWeb(
+                json.str()
+            );
+
+            delete result;
+        }
+
+        return 0;
+    }
+
+
+    case WM_SIZE:
+    {
+        if (g_controller)
+        {
+            RECT bounds{};
+
+            GetClientRect(
+                hwnd,
+                &bounds
+            );
+
+            g_controller->put_Bounds(
+                bounds
+            );
+        }
+
+        return 0;
+    }
+
+
+    case WM_DESTROY:
+    {
+        PostQuitMessage(0);
+        return 0;
+    }
+    }
+
+    return DefWindowProcW(
+        hwnd,
+        message,
+        wParam,
+        lParam
+    );
+}
+
+
+// ============================================================
+// APPLICATION ENTRY
+// ============================================================
+
+int WINAPI wWinMain(
+    HINSTANCE hInstance,
+    HINSTANCE,
+    PWSTR,
+    int nCmdShow)
+{
+    HRESULT hr =
+        CoInitializeEx(
+            nullptr,
+            COINIT_APARTMENTTHREADED
+        );
+
+    if (FAILED(hr))
+        return 1;
+
+
+    const wchar_t CLASS_NAME[] =
+        L"PC_Cleaner_Window";
+
+
+    WNDCLASSW wc{};
+
+    wc.lpfnWndProc =
+        WindowProc;
+
+    wc.hInstance =
+        hInstance;
+
+    wc.lpszClassName =
+        CLASS_NAME;
+
+    wc.hCursor =
+        LoadCursorW(
+            nullptr,
+            MAKEINTRESOURCEW(IDC_ARROW)
+        );
+
+
+    RegisterClassW(
+        &wc
+    );
+
+
+    g_hWnd =
+        CreateWindowExW(
+            0,
+            CLASS_NAME,
+            L"PC Cleaner",
+            WS_OVERLAPPEDWINDOW,
+            CW_USEDEFAULT,
+            CW_USEDEFAULT,
+            1250,
+            820,
+            nullptr,
+            nullptr,
+            hInstance,
+            nullptr
+        );
+
+
+    if (!g_hWnd)
+    {
+        CoUninitialize();
+        return 1;
+    }
+
+
+    ShowWindow(
+        g_hWnd,
+        nCmdShow
+    );
+
+    UpdateWindow(
+        g_hWnd
+    );
+
+
+    // ========================================================
+    // WEBVIEW2 ENVIRONMENT
+    // ========================================================
+
+    hr =
+        CreateCoreWebView2EnvironmentWithOptions(
+            nullptr,
+            nullptr,
+            nullptr,
+
+            Callback<
+                ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler
+            >(
+                [](HRESULT result,
+                   ICoreWebView2Environment* environment)
+                {
+                    if (
+                        FAILED(result) ||
+                        !environment
+                    )
+                    {
+                        return E_FAIL;
+                    }
+
+
+                    return environment
+                        ->CreateCoreWebView2Controller(
+                            g_hWnd,
+
+                            Callback<
+                                ICoreWebView2CreateCoreWebView2ControllerCompletedHandler
+                            >(
+                                [](HRESULT result,
+                                   ICoreWebView2Controller* controller)
+                                {
+                                    if (
+                                        FAILED(result) ||
+                                        !controller
+                                    )
+                                    {
+                                        return E_FAIL;
+                                    }
+
+
+                                    g_controller =
+                                        controller;
+
+
+                                    HRESULT hr =
+                                        controller
+                                        ->get_CoreWebView2(
+                                            &g_webView
+                                        );
+
+
+                                    if (FAILED(hr))
+                                        return hr;
+
+
+                                    RECT bounds{};
+
+                                    GetClientRect(
+                                        g_hWnd,
+                                        &bounds
+                                    );
+
+
+                                    g_controller
+                                        ->put_Bounds(
+                                            bounds
+                                        );
+
+
+                                    // ====================================================
+                                    // WEB MESSAGE RECEIVED
+                                    // ====================================================
+
+                                    g_webView
+                                        ->add_WebMessageReceived(
+                                            Callback<
+                                                ICoreWebView2WebMessageReceivedEventHandler
+                                            >(
+                                                [](ICoreWebView2*,
+                                                   ICoreWebView2WebMessageReceivedEventArgs* args)
+                                                {
+                                                    LPWSTR message =
+                                                        nullptr;
+
+
+                                                    HRESULT hr =
+                                                        args
+                                                        ->TryGetWebMessageAsString(
+                                                            &message
+                                                        );
+
+
+                                                    if (
+                                                        SUCCEEDED(hr) &&
+                                                        message
+                                                    )
+                                                    {
+                                                        HandleWebMessage(
+                                                            message
+                                                        );
+
+
+                                                        CoTaskMemFree(
+                                                            message
+                                                        );
+                                                    }
+
+
+                                                    return S_OK;
+                                                }
+                                            ).Get(),
+                                            nullptr
+                                        );
+
+
+                                    // ====================================================
+                                    // LOAD UI
+                                    // ====================================================
+
+                                    std::wstring htmlPath =
+                                        L"file:///" +
+                                        GetAppDirectory() +
+                                        L"/ui/index.html";
+
+
+                                    for (
+                                        wchar_t& c :
+                                        htmlPath)
+                                    {
+                                        if (c == L'\\')
+                                            c = L'/';
+                                    }
+
+
+                                    return g_webView
+                                        ->Navigate(
+                                            htmlPath.c_str()
+                                        );
+                                }
+                            ).Get()
+                        );
+                }
+            ).Get()
+        );
+
+
+    if (FAILED(hr))
+    {
+        DestroyWindow(
+            g_hWnd
+        );
+
+        CoUninitialize();
+
+        return 1;
+    }
+
+
+    // ========================================================
+    // MESSAGE LOOP
+    // ========================================================
+
+    MSG msg{};
+
+    while (
+        GetMessageW(
+            &msg,
+            nullptr,
+            0,
+            0))
+    {
+        TranslateMessage(
+            &msg
+        );
+
+        DispatchMessageW(
+            &msg
+        );
+    }
+
+
+    g_webView.Reset();
+    g_controller.Reset();
+
+    CoUninitialize();
+
+    return 0;
+}

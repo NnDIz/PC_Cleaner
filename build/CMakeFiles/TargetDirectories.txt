@@ -1,0 +1,3 @@
+C:/Users/Виктория/Desktop/Папки/Проекты/PC_Cleaner/build/CMakeFiles/PC_Cleaner.dir
+C:/Users/Виктория/Desktop/Папки/Проекты/PC_Cleaner/build/CMakeFiles/ALL_BUILD.dir
+C:/Users/Виктория/Desktop/Папки/Проекты/PC_Cleaner/build/CMakeFiles/ZERO_CHECK.dir
