@@ -3,6 +3,8 @@
 #include <WebView2.h>
 
 #include "Cleaner.h"
+#include "UpdateManager.h"
+#include <regex>
 
 #include <atomic>
 #include <chrono>
@@ -513,7 +515,29 @@ void StartScan(
 }
 
 // ============================================================
-// QUICK SCAN
+// APPLICATION UPDATES
+    if (command == "checkupdates")
+    {
+        std::thread([](){ QueueWebMessage(CheckForUpdatesJson()); }).detach();
+        return;
+    }
+    if (command == "downloadupdate")
+    {
+        std::regex urlRe("\\\"url\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
+        std::smatch match;
+        if (std::regex_search(msg, match, urlRe))
+        {
+            const std::string url = match[1].str();
+            std::thread([url](){
+                QueueWebMessage(R"({"type":"updateDownloadStarted"})");
+                if (!DownloadAndInstallUpdate(url, g_hWnd))
+                    QueueWebMessage(R"({"type":"updateDownloadError","message":"Не удалось загрузить или установить обновление."})");
+            }).detach();
+        }
+        return;
+    }
+
+    // QUICK SCAN
 // ============================================================
 
 void StartQuickScan()

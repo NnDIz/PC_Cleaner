@@ -25,6 +25,8 @@ add_executable(PC_Cleaner WIN32
     src/main.cpp
     src/Cleaner.cpp
     src/Cleaner.h
+    src/UpdateManager.cpp
+    src/UpdateManager.h
 )
 
 target_include_directories(PC_Cleaner PRIVATE
@@ -39,6 +41,8 @@ target_link_libraries(PC_Cleaner PRIVATE
     user32
     shlwapi
     shell32
+    winhttp
+    urlmon
 )
 
 add_custom_command(TARGET PC_Cleaner POST_BUILD
