@@ -656,27 +656,169 @@ if (quickCleanButton)
 
 
 /* GitHub Releases updater */
-const checkUpdatesButton=document.getElementById("checkUpdatesButton");
-const downloadUpdateButton=document.getElementById("downloadUpdateButton");
-const updateStatus=document.getElementById("updateStatus");
-const updateNotes=document.getElementById("updateNotes");
-let availableUpdateUrl="";
-checkUpdatesButton?.addEventListener("click",()=>{
-    checkUpdatesButton.disabled=true;updateStatus.textContent="Проверяем GitHub Releases...";
-    downloadUpdateButton.hidden=true;
-    window.chrome.webview.postMessage(JSON.stringify({type:"checkUpdates"}));
+const checkUpdatesButton = document.getElementById("checkUpdatesButton");
+const downloadUpdateButton = document.getElementById("downloadUpdateButton");
+const updateStatus = document.getElementById("updateStatus");
+const updateNotes = document.getElementById("updateNotes");
+const updateState = document.getElementById("updateState");
+const updateStateLabel = document.getElementById("updateStateLabel");
+
+let availableUpdateUrl = "";
+
+function setUpdateState(state, label) {
+    if (updateState) {
+        updateState.dataset.state = state;
+    }
+
+    if (updateStateLabel) {
+        updateStateLabel.textContent = label;
+    }
+}
+
+checkUpdatesButton?.addEventListener("click", () => {
+    checkUpdatesButton.disabled = true;
+
+    if (updateStatus) {
+        updateStatus.textContent = "Проверяем наличие новой версии...";
+    }
+
+    if (updateNotes) {
+        updateNotes.textContent = "Связываемся с GitHub Releases и сравниваем версии.";
+    }
+
+    setUpdateState("checking", "Проверяем GitHub");
+
+    if (downloadUpdateButton) {
+        downloadUpdateButton.hidden = true;
+        downloadUpdateButton.disabled = false;
+    }
+
+    window.chrome.webview.postMessage(
+        JSON.stringify({ type: "checkUpdates" })
+    );
 });
-downloadUpdateButton?.addEventListener("click",()=>{
-    if(!availableUpdateUrl)return;
-    downloadUpdateButton.disabled=true;updateStatus.textContent="Загружаем обновление...";
-    window.chrome.webview.postMessage(JSON.stringify({type:"downloadUpdate",url:availableUpdateUrl}));
+
+downloadUpdateButton?.addEventListener("click", () => {
+    if (!availableUpdateUrl) {
+        return;
+    }
+
+    downloadUpdateButton.disabled = true;
+
+    if (updateStatus) {
+        updateStatus.textContent = "Подготавливаем загрузку обновления...";
+    }
+
+    setUpdateState("installing", "Подготовка установки");
+
+    window.chrome.webview.postMessage(
+        JSON.stringify({
+            type: "downloadUpdate",
+            url: availableUpdateUrl
+        })
+    );
 });
-window.chrome.webview.addEventListener("message",event=>{
-    let d;try{d=typeof event.data==="string"?JSON.parse(event.data):event.data;}catch(_){return;}
-    if(!d?.type?.startsWith("update"))return;
-    if(checkUpdatesButton)checkUpdatesButton.disabled=false;
-    if(d.type==="updateUpToDate"){updateStatus.textContent="Установлена последняя версия "+d.version;updateNotes.textContent="Обновления не требуются.";}
-    if(d.type==="updateAvailable"){availableUpdateUrl=d.url;updateStatus.textContent="Доступна версия "+d.version;updateNotes.textContent=d.notes||"Доступно обновление.";downloadUpdateButton.hidden=false;downloadUpdateButton.disabled=false;}
-    if(d.type==="updateCheckError"||d.type==="updateDownloadError"){updateStatus.textContent=d.message||"Не удалось выполнить операцию.";downloadUpdateButton.disabled=false;}
-    if(d.type==="updateDownloadStarted")updateStatus.textContent="Загрузка завершена. Приложение закроется и перезапустится после установки.";
+
+window.chrome.webview.addEventListener("message", event => {
+    let data;
+
+    try {
+        data = typeof event.data === "string"
+            ? JSON.parse(event.data)
+            : event.data;
+    } catch (_) {
+        return;
+    }
+
+    if (!data?.type?.startsWith("update")) {
+        return;
+    }
+
+    if (checkUpdatesButton) {
+        checkUpdatesButton.disabled = false;
+    }
+
+    if (data.type === "updateUpToDate") {
+        availableUpdateUrl = "";
+
+        if (updateStatus) {
+            updateStatus.textContent =
+                "Установлена последняя версия " + data.version;
+        }
+
+        if (updateNotes) {
+            updateNotes.textContent =
+                "Обновления не требуются. Все функции приложения актуальны.";
+        }
+
+        setUpdateState("current", "Последняя версия");
+    }
+
+    if (data.type === "updateAvailable") {
+        availableUpdateUrl = data.url || "";
+
+        if (updateStatus) {
+            updateStatus.textContent =
+                "Доступна новая версия " + data.version;
+        }
+
+        if (updateNotes) {
+            updateNotes.textContent =
+                data.notes || "Вышло обновление PC Cleaner.";
+        }
+
+        if (downloadUpdateButton) {
+            downloadUpdateButton.hidden = !availableUpdateUrl;
+            downloadUpdateButton.disabled = false;
+        }
+
+        setUpdateState("available", "Доступно обновление");
+    }
+
+    if (data.type === "updateCheckError") {
+        if (updateStatus) {
+            updateStatus.textContent =
+                data.message || "Не удалось проверить обновления.";
+        }
+
+        if (updateNotes) {
+            updateNotes.textContent =
+                "Проверьте подключение к интернету и повторите попытку.";
+        }
+
+        setUpdateState("error", "Проверка не удалась");
+    }
+
+    if (data.type === "updateDownloadStarted") {
+        if (updateStatus) {
+            updateStatus.textContent =
+                "Скачиваем пакет и готовим перезапуск приложения...";
+        }
+
+        if (updateNotes) {
+            updateNotes.textContent =
+                "Не закрывайте приложение вручную. Оно закроется автоматически перед установкой.";
+        }
+
+        setUpdateState("installing", "Идёт установка");
+    }
+
+    if (data.type === "updateDownloadError") {
+        if (updateStatus) {
+            updateStatus.textContent =
+                data.message || "Не удалось загрузить или установить обновление.";
+        }
+
+        if (updateNotes) {
+            updateNotes.textContent =
+                "Текущая версия не была заменена. Можно безопасно повторить попытку.";
+        }
+
+        if (downloadUpdateButton) {
+            downloadUpdateButton.hidden = false;
+            downloadUpdateButton.disabled = false;
+        }
+
+        setUpdateState("error", "Ошибка установки");
+    }
 });
