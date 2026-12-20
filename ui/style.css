@@ -917,3 +917,11 @@ h1 {
         gap: 5px;
     }
 }
+
+.update-card{margin:28px 0 36px;padding:24px 28px;border:1px solid var(--border);border-radius:18px;background:linear-gradient(135deg,rgba(124,92,255,.10),rgba(255,255,255,.025));display:flex;justify-content:space-between;align-items:center;gap:20px}
+.update-eyebrow{font-size:10px;font-weight:700;letter-spacing:.14em;color:var(--accent-light)}
+.update-card h2{margin:7px 0;font-size:19px}
+.update-card p{margin:5px 0;color:var(--muted);font-size:12px}
+.update-notes{max-width:560px;white-space:pre-wrap}
+.update-actions{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:750px){.update-card{align-items:flex-start;flex-direction:column}.update-actions{width:100%}}
