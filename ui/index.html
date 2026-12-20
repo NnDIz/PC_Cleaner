@@ -21,7 +21,7 @@
 
             <div>
                 <div class="brand-title">PC Cleaner</div>
-                <div class="brand-subtitle">SYSTEM UTILITY</div>
+                <div class="brand-subtitle">SYSTEM UTILITY <span class="brand-version">v1.0.1</span></div>
             </div>
         </div>
 
@@ -452,16 +452,28 @@
             Готово к работе.
         </div>
 
-        <section class="update-card">
-            <div class="update-copy">
-                <div class="update-eyebrow">PC CLEANER</div>
-                <h2>Обновления</h2>
-                <p id="updateStatus">Текущая версия: 1.0.0</p>
-                <p id="updateNotes" class="update-notes">Проверяйте наличие новых возможностей и исправлений.</p>
+        <section class="update-card" aria-labelledby="updateTitle">
+            <div class="update-card-heading">
+                <div class="update-symbol" aria-hidden="true">↻</div>
+                <div class="update-copy">
+                    <div class="update-meta">
+                        <span class="update-eyebrow">PC CLEANER</span>
+                        <span class="update-version">VERSION 1.0.1</span>
+                    </div>
+                    <h2 id="updateTitle">Центр обновлений</h2>
+                    <p id="updateStatus" aria-live="polite">Текущая версия: 1.0.1</p>
+                </div>
+                <div class="update-state" id="updateState" data-state="current">
+                    <span class="update-state-dot"></span>
+                    <span id="updateStateLabel">Последняя версия</span>
+                </div>
             </div>
-            <div class="update-actions">
-                <button class="button clean-button" id="checkUpdatesButton">Проверить обновления</button>
-                <button class="button scan-button" id="downloadUpdateButton" hidden>Скачать и установить</button>
+            <div class="update-card-bottom">
+                <p id="updateNotes" class="update-notes">Проверка выполняется напрямую через GitHub Releases. Новые версии можно установить в один клик.</p>
+                <div class="update-actions">
+                    <button class="button clean-button" id="checkUpdatesButton">Проверить обновления</button>
+                    <button class="button scan-button" id="downloadUpdateButton" hidden>Скачать и установить</button>
+                </div>
             </div>
         </section>
 
