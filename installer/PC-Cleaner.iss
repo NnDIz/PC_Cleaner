@@ -42,4 +42,5 @@ Name: "{autoprograms}\PC Cleaner"; Filename: "{app}\PC_Cleaner.exe"; WorkingDir:
 Name: "{autodesktop}\PC Cleaner"; Filename: "{app}\PC_Cleaner.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
+Filename: "{tmp}\MicrosoftEdgeWebView2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Установка компонента Microsoft Edge WebView2..."; Flags: waituntilterminated
 Filename: "{app}\PC_Cleaner.exe"; Description: "Запустить PC Cleaner"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
