@@ -378,7 +378,9 @@ void LaunchWorker(std::function<void()> task)
     }
 }
 
-bool LaunchOperation(std::function<void()> task)
+bool LaunchOperation(
+    std::function<void()> task,
+    std::function<void()> prepare = {})
 {
     bool expected = false;
     if (!g_operationInProgress.compare_exchange_strong(expected, true))
@@ -391,6 +393,9 @@ bool LaunchOperation(std::function<void()> task)
 
     try
     {
+        if (prepare)
+            prepare();
+
         LaunchWorker(
             [task = std::move(task)]() mutable
             {
@@ -536,8 +541,6 @@ void StartScan(
     LaunchOperation(
         [categories]()
         {
-            g_cleaner.CancelScan();
-
             QueueWebMessage(
                 R"({"type":"scanStarted"})"
             );
@@ -624,7 +627,10 @@ void StartScan(
                 0
             );
         }
-    );
+    , []()
+    {
+        g_cleaner.PrepareScan();
+    });
 }
 
 // ============================================================
@@ -639,8 +645,6 @@ void StartQuickScan()
     LaunchOperation(
         []()
         {
-            g_quickCleaner.CancelScan();
-
             QueueWebMessage(
                 R"({"type":"quickScanStarted"})"
             );
@@ -726,7 +730,10 @@ void StartQuickScan()
                 0
             );
         }
-    );
+    , []()
+    {
+        g_quickCleaner.PrepareScan();
+    });
 }
 
 // ============================================================
