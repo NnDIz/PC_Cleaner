@@ -1,8 +1,46 @@
 # PC Cleaner
 
-Windows desktop cleaner built with C++17, CMake and Microsoft WebView2.
+A Windows desktop cleanup utility built with C++17, CMake and Microsoft WebView2.
+
+## Product modes
+
+### Simple cleanup
+
+Designed for people who do not want to manage Windows folders or cleanup rules.
+
+1. Click **Check computer**.
+2. Review the amount of temporary data found.
+3. Click **Clean safely** when ready.
+
+The simple scan checks the current user's temporary directory, the Windows temporary directory, and disposable browser cache folders for supported browsers. It does not include the Recycle Bin.
+
+Supported browser cache targets:
+- Google Chrome
+- Microsoft Edge
+- Mozilla Firefox
+- Opera and Opera GX
+- Brave
+- Vivaldi
+- Yandex Browser
+- Arc
+
+The browser scan targets only known cache directories (Cache, Code Cache and GPUCache, plus Firefox cache2). It deliberately does not target cookies, passwords, browsing history, downloads, browser databases or Service Worker storage. Some files may be skipped if Windows or an application is using them.
+
+### Deep cleanup
+
+The advanced mode lets the user select individual categories and review category-level sizes before cleaning. The Recycle Bin is available only in this mode and should be treated as destructive: its contents are not recoverable through the Recycle Bin after it is emptied.
+
+## Safety principles
+
+- Scan first; never delete during discovery.
+- Do not touch personal documents, downloads or project folders.
+- Do not clear cookies, saved passwords, browser sessions or browsing history.
+- Do not treat all browser profile data as disposable cache.
+- Skip files that are locked or inaccessible.
+- Keep cleanup targets explicit and limited to known locations.
 
 ## Build
+
 Requires Visual Studio 2022 Build Tools (Desktop development with C++), CMake 3.20+, and the WebView2 SDK in `third_party/WebView2`.
 
 ```powershell
@@ -13,6 +51,7 @@ cmake --build build --config Release
 The output includes `PC_Cleaner.exe`, `WebView2Loader.dll`, and `ui/`.
 
 ## Updates
+
 Push a version tag such as `v1.0.1`. GitHub Actions creates a Windows x64 ZIP release asset named `PC-Cleaner-win-x64.zip`. The app checks the latest public GitHub Release and can download and apply the ZIP, then restart.
 
 Keep the archive layout stable: executable, WebView2Loader.dll, and ui/ at the archive root.
