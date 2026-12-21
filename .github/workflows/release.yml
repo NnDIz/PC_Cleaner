@@ -3,10 +3,12 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+  create:
 permissions:
   contents: write
 jobs:
   build:
+    if: github.event_name != 'create' || (github.ref_type == 'branch' && startsWith(github.ref_name, 'release/'))
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,6 +22,9 @@ jobs:
           $version = (Get-Content VERSION -Raw).Trim()
           if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch" -and $env:GITHUB_REF -ne "refs/heads/master") {
             throw "Manual releases must be started from master after the release PR is merged."
+          }
+          if ($env:GITHUB_EVENT_NAME -eq "create" -and ($env:GITHUB_REF_TYPE -ne "branch" -or $env:GITHUB_REF_NAME -ne "release/v$version")) {
+            throw "The initial release branch must be named release/v$version."
           }
           if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
             throw "Release tag $env:GITHUB_REF_NAME does not match VERSION ($version)."
