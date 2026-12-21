@@ -174,6 +174,36 @@ namespace CleanupSafety
         return candidateIt != normalizedCandidate.end();
     }
 
+    // Opera stores these disposable cache folders directly under its install profile.
+    inline bool HasApprovedDirectCacheDirectory(
+        const fs::path& candidate,
+        const fs::path& root,
+        const std::vector<std::wstring>& allowedNames)
+    {
+        if (!IsPathInside(candidate, root))
+            return false;
+
+        const fs::path relative = candidate.lexically_normal().lexically_relative(root.lexically_normal());
+        auto it = relative.begin();
+        if (it == relative.end())
+            return false;
+
+        bool approved = false;
+        for (const auto& allowedName : allowedNames)
+        {
+            if (SamePathComponent(*it, fs::path(allowedName)))
+            {
+                approved = true;
+                break;
+            }
+        }
+        if (!approved)
+            return false;
+
+        ++it;
+        return it != relative.end();
+    }
+
     // Browser cache files must be exactly under <profile>/<approved-cache-dir>/.
     // This prevents an unrelated nested directory named "Cache" from being trusted.
     inline bool HasApprovedCacheDirectory(
