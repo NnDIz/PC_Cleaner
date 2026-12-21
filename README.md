@@ -40,16 +40,23 @@ The advanced mode lets the user select individual categories and review category
 - Revalidate each file against the category's approved root immediately before deletion; reject reparse points, directories and paths outside the allowlist.
 - Keep cleanup targets explicit and limited to known locations.
 
-## Build
+## Build from source
 
 Requires Visual Studio 2022 Build Tools (Desktop development with C++), CMake 3.20+, and the WebView2 SDK in `third_party/WebView2`.
 
 ```powershell
 cmake -S . -B build -A x64
 cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
 ```
 
 The output includes `PC_Cleaner.exe`, `WebView2Loader.dll`, and `ui/`.
+
+## Windows installer
+
+GitHub Actions compiles the Inno Setup script at `installer/PC-Cleaner.iss` and publishes a per-user Windows x64 installer named `PC-Cleaner-Setup-win-x64.exe`. It installs under the current user's Local AppData Programs directory, creates a Start Menu shortcut, optionally creates a desktop shortcut, and registers a normal Windows uninstaller. It does not require administrator rights and does not remove user documents or browser data during uninstall.
+
+A portable ZIP is also published for users who prefer not to install the application. Both release artifacts include SHA-256 checksum files.
 
 ## Updates
 
@@ -57,18 +64,12 @@ Push a version tag such as `v1.0.2`. GitHub Actions creates a Windows x64 ZIP re
 
 Keep the archive layout stable: `PC_Cleaner.exe`, `WebView2Loader.dll`, and `ui/` (including `ui/index.html`) at the archive root. The updater requires the checksum asset; older releases without it are intentionally not installed.
 
-
 ## Background operation lifecycle
 
 Cleanup and scan operations are serialized both at the application level and inside the Cleaner class. A scan is prepared before the UI is notified, so an immediate cancellation request cannot be overwritten by scan startup. Cleanup state is reset with an exception-safe guard. Worker threads are tracked, completed workers are reaped, and active workers are joined during application shutdown. Exceptions from background work are converted into UI errors rather than escaping a worker thread.
 
+## Automated tests and release validation
 
-## Automated safety tests
+The Windows CI job runs a focused regression suite for cleanup path rules and compiles the actual installer. The safety suite checks dedicated Temp/Tmp roots, strict root containment, path traversal and sibling-prefix rejection, approved browser cache locations, Firefox cache2, ordinary files, directories, missing paths and symbolic links when Windows policy permits creating them.
 
-The Windows CI job runs a focused regression suite for cleanup path rules. It checks dedicated Temp/Tmp roots, strict root containment, path traversal and sibling-prefix rejection, approved browser cache locations, Firefox cache2, and rejection of unrelated nested folders.
-
-Run the suite after building:
-
-```powershell
-ctest --test-dir build -C Release --output-on-failure
-```
+Automated CI is not a substitute for testing on a normal Windows 10/11 machine. Before calling a release production-ready, test installation, first launch, cleanup with browsers open and closed, standard-user permissions, locked files, update success, checksum mismatch and rollback on a clean Windows environment.
