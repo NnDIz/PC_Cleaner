@@ -1,4 +1,5 @@
 #include "Cleaner.h"
+#include "CleanupSafety.h"
 
 #include <windows.h>
 #include <shlobj.h>
@@ -11,6 +12,9 @@ namespace fs = std::filesystem;
 
 namespace
 {
+    using CleanupSafety::HasApprovedCacheDirectory;
+    using CleanupSafety::IsDedicatedTempDirectory;
+    using CleanupSafety::IsPathInside;
     std::uintmax_t GetFileSize(
         const fs::path& path)
     {
@@ -49,75 +53,6 @@ namespace
     {
         const wchar_t* value = _wgetenv(name);
         return (value && *value) ? fs::path(value) : fs::path{};
-    }
-
-    bool SamePathComponent(const fs::path& left, const fs::path& right)
-    {
-        const std::wstring a = left.native();
-        const std::wstring b = right.native();
-
-        return CompareStringOrdinal(
-            a.c_str(), static_cast<int>(a.size()),
-            b.c_str(), static_cast<int>(b.size()),
-            TRUE
-        ) == CSTR_EQUAL;
-    }
-
-    bool IsDedicatedTempDirectory(const fs::path& path)
-    {
-        if (path.empty() || !path.is_absolute())
-            return false;
-
-        fs::path normalized = path.lexically_normal();
-        if (normalized.filename().empty())
-            normalized = normalized.parent_path();
-
-        const fs::path name = normalized.filename();
-        return SamePathComponent(name, fs::path(L"Temp")) ||
-               SamePathComponent(name, fs::path(L"Tmp"));
-    }
-
-    bool IsPathInside(const fs::path& candidate, const fs::path& root)
-    {
-        auto candidateIt = candidate.begin();
-        auto rootIt = root.begin();
-
-        for (; rootIt != root.end(); ++rootIt, ++candidateIt)
-        {
-            if (candidateIt == candidate.end() ||
-                !SamePathComponent(*candidateIt, *rootIt))
-                return false;
-        }
-
-        // A cleanup target must be a child of the approved root, not the root itself.
-        return candidateIt != candidate.end();
-    }
-
-    bool HasApprovedCacheDirectory(
-        const fs::path& candidate,
-        const fs::path& root,
-        const std::vector<std::wstring>& allowedNames)
-    {
-        auto candidateIt = candidate.begin();
-        auto rootIt = root.begin();
-
-        for (; rootIt != root.end(); ++rootIt, ++candidateIt)
-        {
-            if (candidateIt == candidate.end() ||
-                !SamePathComponent(*candidateIt, *rootIt))
-                return false;
-        }
-
-        for (; candidateIt != candidate.end(); ++candidateIt)
-        {
-            for (const auto& allowedName : allowedNames)
-            {
-                if (SamePathComponent(*candidateIt, fs::path(allowedName)))
-                    return true;
-            }
-        }
-
-        return false;
     }
 
     bool IsApprovedCleanupFile(

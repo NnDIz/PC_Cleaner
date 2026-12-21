@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.20)
 
 project(PC_Cleaner)
 
@@ -56,3 +56,15 @@ add_custom_command(TARGET PC_Cleaner POST_BUILD
         "${WEBVIEW2_DLL}"
         "$<TARGET_FILE_DIR:PC_Cleaner>/WebView2Loader.dll"
 )
+
+include(CTest)
+
+if(BUILD_TESTING)
+    add_executable(CleanupSafetyTests
+        tests/CleanupSafetyTests.cpp
+    )
+    target_include_directories(CleanupSafetyTests PRIVATE
+        "${CMAKE_SOURCE_DIR}/src"
+    )
+    add_test(NAME CleanupSafetyTests COMMAND CleanupSafetyTests)
+endif()
