@@ -13,13 +13,18 @@ jobs:
       - name: Clean stale CMake cache
         shell: pwsh
         run: Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue
-      - name: Verify release version
+      - name: Verify release version and source branch
+        id: version
         shell: pwsh
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
+          if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch" -and $env:GITHUB_REF -ne "refs/heads/master") {
+            throw "Manual releases must be started from master after the release PR is merged."
+          }
           if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
             throw "Release tag $env:GITHUB_REF_NAME does not match VERSION ($version)."
           }
+          "value=$version" >> $env:GITHUB_OUTPUT
       - name: Configure
         run: cmake -S . -B build -A x64
       - name: Build
@@ -59,7 +64,12 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.version.outputs.value }}
+          target_commitish: ${{ github.sha }}
+          name: PC Cleaner v${{ steps.version.outputs.value }}
           generate_release_notes: true
+          draft: false
+          prerelease: false
           files: |
             release/PC-Cleaner-win-x64.zip
             release/PC-Cleaner-win-x64.zip.sha256
