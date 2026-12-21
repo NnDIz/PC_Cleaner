@@ -60,4 +60,4 @@ Keep the archive layout stable: `PC_Cleaner.exe`, `WebView2Loader.dll`, and `ui/
 
 ## Background operation lifecycle
 
-Cleanup and scan operations are serialized so two destructive operations cannot run concurrently. Worker threads are tracked, completed workers are reaped, and active workers are joined during application shutdown. Exceptions from background work are converted into UI errors rather than escaping a worker thread.
+Cleanup and scan operations are serialized both at the application level and inside the Cleaner class. A scan is prepared before the UI is notified, so an immediate cancellation request cannot be overwritten by scan startup. Cleanup state is reset with an exception-safe guard. Worker threads are tracked, completed workers are reaped, and active workers are joined during application shutdown. Exceptions from background work are converted into UI errors rather than escaping a worker thread.
