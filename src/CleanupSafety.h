@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#include <cstdint>
 
 namespace CleanupSafety
 {
@@ -18,6 +19,25 @@ namespace CleanupSafety
             b.c_str(), static_cast<int>(b.size()),
             TRUE
         ) == CSTR_EQUAL;
+    }
+
+    inline bool SamePath(const fs::path& left, const fs::path& right)
+    {
+        if (left.empty() || right.empty())
+            return false;
+
+        auto leftIt = left.lexically_normal().begin();
+        const fs::path normalizedLeft = left.lexically_normal();
+        const fs::path normalizedRight = right.lexically_normal();
+        leftIt = normalizedLeft.begin();
+        auto rightIt = normalizedRight.begin();
+
+        for (; leftIt != normalizedLeft.end() && rightIt != normalizedRight.end(); ++leftIt, ++rightIt)
+        {
+            if (!SamePathComponent(*leftIt, *rightIt))
+                return false;
+        }
+        return leftIt == normalizedLeft.end() && rightIt == normalizedRight.end();
     }
 
     inline bool IsDedicatedTempDirectory(const fs::path& path)
@@ -48,6 +68,85 @@ namespace CleanupSafety
 
         std::error_code ec;
         return fs::is_regular_file(file, ec) && !ec;
+    }
+
+    // Delete through the already-open file handle. The final path is compared with the
+    // path approved by the caller, so a path swapped between validation and open is rejected.
+    // FILE_FLAG_OPEN_REPARSE_POINT ensures the leaf itself is not followed.
+    inline bool DeleteRegularFileIfUnchanged(
+        const fs::path& file,
+        const fs::path& expectedCanonicalPath,
+        std::uintmax_t& deletedSize)
+    {
+        deletedSize = 0;
+        if (file.empty() || expectedCanonicalPath.empty())
+            return false;
+
+        HANDLE handle = CreateFileW(
+            file.c_str(),
+            DELETE | FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            nullptr,
+            OPEN_EXISTING,
+            FILE_FLAG_OPEN_REPARSE_POINT,
+            nullptr
+        );
+        if (handle == INVALID_HANDLE_VALUE)
+            return false;
+
+        struct HandleGuard
+        {
+            HANDLE value;
+            ~HandleGuard() { if (value != INVALID_HANDLE_VALUE) CloseHandle(value); }
+        } guard{ handle };
+
+        FILE_ATTRIBUTE_TAG_INFO attributes{};
+        if (!GetFileInformationByHandleEx(
+                handle, FileAttributeTagInfo, &attributes, sizeof(attributes)) ||
+            (attributes.FileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0)
+            return false;
+
+        const DWORD required = GetFinalPathNameByHandleW(
+            handle, nullptr, 0, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+        if (required == 0 || required > 32760)
+            return false;
+
+        std::vector<wchar_t> finalPathBuffer(static_cast<size_t>(required) + 1);
+        const DWORD written = GetFinalPathNameByHandleW(
+            handle, finalPathBuffer.data(),
+            static_cast<DWORD>(finalPathBuffer.size()),
+            FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+        if (written == 0 || written >= finalPathBuffer.size())
+            return false;
+
+        std::wstring finalPath(finalPathBuffer.data(), written);
+        if (finalPath.rfind(L"\\\\?\\UNC\\", 0) == 0)
+            finalPath = L"\\\\" + finalPath.substr(8);
+        else if (finalPath.rfind(L"\\\\?\\", 0) == 0)
+            finalPath.erase(0, 4);
+
+        fs::path expected = expectedCanonicalPath;
+        std::wstring expectedText = expected.native();
+        if (expectedText.rfind(L"\\\\?\\UNC\\", 0) == 0)
+            expected = fs::path(L"\\\\") / expectedText.substr(8);
+        else if (expectedText.rfind(L"\\\\?\\", 0) == 0)
+            expected = fs::path(expectedText.substr(4));
+
+        if (!SamePath(fs::path(finalPath), expected))
+            return false;
+
+        LARGE_INTEGER size{};
+        if (!GetFileSizeEx(handle, &size) || size.QuadPart < 0)
+            return false;
+
+        FILE_DISPOSITION_INFO disposition{};
+        disposition.DeleteFile = TRUE;
+        if (!SetFileInformationByHandle(
+                handle, FileDispositionInfo, &disposition, sizeof(disposition)))
+            return false;
+
+        deletedSize = static_cast<std::uintmax_t>(size.QuadPart);
+        return true;
     }
 
     // The target must be a strict descendant of the approved root.
