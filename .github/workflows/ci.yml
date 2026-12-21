@@ -46,6 +46,7 @@ jobs:
       - name: Compile Windows installer
         shell: pwsh
         run: |
+          $version = (Get-Content VERSION -Raw).Trim()
           New-Item -ItemType Directory -Force release | Out-Null
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.1 installer\PC-Cleaner.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" installer\PC-Cleaner.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
