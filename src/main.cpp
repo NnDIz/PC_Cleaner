@@ -684,7 +684,7 @@ void StartQuickClean()
             );
 
             CleanupResult result =
-                g_cleaner.QuickClean();
+                g_quickCleaner.QuickClean();
 
             if (g_closing)
                 return;
