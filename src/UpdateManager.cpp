@@ -469,7 +469,7 @@ namespace
             << L"    if ($hadInstall) { Get-ChildItem -LiteralPath $backup -Force | Copy-Item -Destination $install -Recurse -Force }\n"
             << L"    throw\n"
             << L"  }\n"
-            << L"  Start-Process -FilePath $exe\n"
+            << L"  Start-Process -FilePath $exe -WorkingDirectory $install\n"
             << L"  Start-Sleep -Seconds 2\n"
             << L"  Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue\n"
             << L"} catch {\n"
