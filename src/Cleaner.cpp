@@ -962,7 +962,8 @@ std::vector<CategoryResult> Cleaner::Scan(
     const std::vector<CleanCategory>& categories,
     const ScanProgressCallback& progress)
 {
-    if (cleaningInProgress.load())
+    std::unique_lock<std::mutex> operationLock(operationMutex, std::try_to_lock);
+    if (!operationLock.owns_lock())
         return {};
 
     scanCancelled.store(false);
@@ -1463,7 +1464,8 @@ std::vector<CategoryResult> Cleaner::Scan(
 std::vector<CategoryResult> Cleaner::QuickScan(
     const ScanProgressCallback& progress)
 {
-    if (cleaningInProgress.load())
+    std::unique_lock<std::mutex> operationLock(operationMutex, std::try_to_lock);
+    if (!operationLock.owns_lock())
         return {};
 
     std::vector<CategoryResult> results;
@@ -1655,14 +1657,27 @@ std::vector<CategoryResult> Cleaner::QuickScan(
 CleanupResult Cleaner::Clean(
     const std::vector<CleanCategory>& categories)
 {
+    std::unique_lock<std::mutex> operationLock(operationMutex, std::try_to_lock);
+    if (!operationLock.owns_lock())
+        return CleanupResult{};
+
     if (cleaningInProgress.exchange(true))
         return CleanupResult{};
 
-    if (!scanCompleted.load())
+    struct CleaningStateReset
     {
-        cleaningInProgress.store(false);
+        std::atomic<bool>& cleaning;
+        std::atomic<bool>& scanCompleted;
+
+        ~CleaningStateReset()
+        {
+            scanCompleted.store(false);
+            cleaning.store(false);
+        }
+    } stateReset{ cleaningInProgress, scanCompleted };
+
+    if (!scanCompleted.load())
         return CleanupResult{};
-    }
 
     CleanupResult result;
 
@@ -1743,9 +1758,6 @@ CleanupResult Cleaner::Clean(
             }
         }
     }
-
-    scanCompleted.store(false);
-    cleaningInProgress.store(false);
 
     return result;
 }
