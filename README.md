@@ -1,6 +1,6 @@
 # PC Cleaner
 
-A Windows desktop cleanup utility built with C++17, CMake and Microsoft WebView2.
+A Windows desktop cleanup utility built with C++17, CMake and Microsoft WebView2. The single source of truth for the application version is the root `VERSION` file; the native updater, UI labels and installer are generated from it.
 
 ## Product modes
 
