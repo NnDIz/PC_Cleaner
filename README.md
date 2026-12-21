@@ -57,7 +57,7 @@ The output includes `PC_Cleaner.exe`, `WebView2Loader.dll`, and `ui/`.
 
 GitHub Actions compiles the Inno Setup script at `installer/PC-Cleaner.iss` and publishes a per-user Windows x64 installer named `PC-Cleaner-Setup-win-x64.exe`. It installs under the current user's Local AppData Programs directory, installs the Microsoft Edge WebView2 Runtime through Microsoft's bootstrapper when setup runs, creates a Start Menu shortcut, optionally creates a desktop shortcut, and registers a normal Windows uninstaller. It does not require administrator rights and does not remove user documents or browser data during uninstall.
 
-A portable ZIP is also published for users who prefer not to install the application. Both release artifacts include SHA-256 checksum files.
+A portable ZIP is also published for users who prefer not to install the application; it assumes the Microsoft Edge WebView2 Runtime is already present. The installer handles the runtime setup. Both release artifacts include SHA-256 checksum files.
 
 ## Updates
 
