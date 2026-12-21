@@ -297,15 +297,9 @@ function handleScanResult(data)
     totalFiles.textContent =
         formatFiles(summary.totalFiles);
 
-    percent.textContent =
-        summary.totalSize > 0
-            ? "100%"
-            : "0%";
+    percent.textContent = "100%";
 
-    const angle =
-        summary.totalSize > 0
-            ? 360
-            : 0;
+    const angle = 360;
 
     circle.style.background =
         `conic-gradient(
@@ -507,8 +501,18 @@ window.chrome.webview.addEventListener(
                     data.category || "Проверяем...";
             }
 
-            status.textContent =
-                "Проверяем...";
+            if (typeof data.percent === "number")
+            {
+                const progress = Math.max(0, Math.min(100, data.percent));
+                percent.textContent = `${progress}%`;
+                circle.style.background =
+                    `conic-gradient(var(--accent) ${progress * 3.6}deg, rgba(255,255,255,.06) ${progress * 3.6}deg)`;
+            }
+
+            status.textContent = "Проверяем...";
+
+            if (data.name && quickCleanFiles)
+                quickCleanFiles.textContent = data.name;
 
             break;
 
@@ -691,9 +695,9 @@ function updateQuickResult(data)
             ? `${formatFiles(fileCount)} найдено`
             : "Запустите проверку";
     if (percent)
-        percent.textContent = totalBytes > 0 ? "100%" : "0%";
+        percent.textContent = "100%";
     if (circle)
-        circle.style.background = `conic-gradient(var(--accent) ${totalBytes > 0 ? 360 : 0}deg, rgba(255,255,255,.06) 0deg)`;
+        circle.style.background = "conic-gradient(var(--accent) 360deg, rgba(255,255,255,.06) 0deg)";
 }
 
 if (quickScanButton)
