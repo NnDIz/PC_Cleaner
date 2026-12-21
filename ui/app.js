@@ -101,6 +101,10 @@ function updateSelected()
             checkbox.checked
         );
     });
+
+    // A changed selection invalidates the previous deep-scan result.
+    if (cleanButton)
+        cleanButton.disabled = true;
 }
 
 
