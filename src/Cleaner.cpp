@@ -68,7 +68,11 @@ namespace
         if (path.empty() || !path.is_absolute())
             return false;
 
-        const fs::path name = path.filename();
+        fs::path normalized = path.lexically_normal();
+        if (normalized.filename().empty())
+            normalized = normalized.parent_path();
+
+        const fs::path name = normalized.filename();
         return SamePathComponent(name, fs::path(L"Temp")) ||
                SamePathComponent(name, fs::path(L"Tmp"));
     }
