@@ -61,3 +61,14 @@ Keep the archive layout stable: `PC_Cleaner.exe`, `WebView2Loader.dll`, and `ui/
 ## Background operation lifecycle
 
 Cleanup and scan operations are serialized both at the application level and inside the Cleaner class. A scan is prepared before the UI is notified, so an immediate cancellation request cannot be overwritten by scan startup. Cleanup state is reset with an exception-safe guard. Worker threads are tracked, completed workers are reaped, and active workers are joined during application shutdown. Exceptions from background work are converted into UI errors rather than escaping a worker thread.
+
+
+## Automated safety tests
+
+The Windows CI job runs a focused regression suite for cleanup path rules. It checks dedicated Temp/Tmp roots, strict root containment, path traversal and sibling-prefix rejection, approved browser cache locations, Firefox cache2, and rejection of unrelated nested folders.
+
+Run the suite after building:
+
+```powershell
+ctest --test-dir build -C Release --output-on-failure
+```
