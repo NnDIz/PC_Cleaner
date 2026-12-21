@@ -733,12 +733,65 @@ void HandleWebMessage(
         WideToUtf8(message);
 
     std::string command;
+    std::vector<CleanCategory> selectedCategories;
+
+    // --------------------------------------------------------
+    // Selected categories from the UI: "scan:0,2,11" / "clean:0,2,11"
+    // --------------------------------------------------------
+
+    auto parseSelectedCategories =
+        [&](const std::string& prefix) -> bool
+        {
+            if (msg.rfind(prefix, 0) != 0)
+                return false;
+
+            std::stringstream input(msg.substr(prefix.length()));
+            std::string token;
+
+            while (std::getline(input, token, ','))
+            {
+                if (token.empty())
+                    return false;
+
+                try
+                {
+                    size_t parsed = 0;
+                    const int value = std::stoi(token, &parsed);
+
+                    if (parsed != token.size() || value < 0 || value > 11)
+                        return false;
+
+                    selectedCategories.push_back(
+                        static_cast<CleanCategory>(value)
+                    );
+                }
+                catch (...)
+                {
+                    return false;
+                }
+            }
+
+            return !selectedCategories.empty();
+        };
+
+    if (msg.rfind("scan:", 0) == 0)
+    {
+        command = parseSelectedCategories("scan:")
+            ? "scanselected"
+            : "invalidselection";
+    }
+    else if (msg.rfind("clean:", 0) == 0)
+    {
+        command = parseSelectedCategories("clean:")
+            ? "cleanselected"
+            : "invalidselection";
+    }
 
     // --------------------------------------------------------
     // Direct command
     // --------------------------------------------------------
 
-    if (
+    else if (
         msg == "quickScan" ||
         msg == "quickClean" ||
         msg == "scan" ||
@@ -849,6 +902,28 @@ void HandleWebMessage(
                     static_cast<unsigned char>(c)
                 )
             );
+    }
+
+    // --------------------------------------------------------
+    // SELECTED CATEGORY OPERATIONS
+    if (command == "scanselected")
+    {
+        StartScan(selectedCategories);
+        return;
+    }
+
+    if (command == "cleanselected")
+    {
+        StartClean(selectedCategories);
+        return;
+    }
+
+    if (command == "invalidselection")
+    {
+        QueueWebMessage(
+            R"({"type":"error","message":"Выбраны некорректные категории. Обновите интерфейс и повторите попытку."})"
+        );
+        return;
     }
 
     // --------------------------------------------------------
