@@ -34,6 +34,22 @@ namespace CleanupSafety
                SamePathComponent(name, fs::path(L"Tmp"));
     }
 
+    // Accept only an existing, ordinary file. Reparse points are never deletion targets.
+    inline bool IsRegularNonReparseFile(const fs::path& file)
+    {
+        if (file.empty())
+            return false;
+
+        const DWORD attributes = GetFileAttributesW(file.c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES ||
+            (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 ||
+            (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+            return false;
+
+        std::error_code ec;
+        return fs::is_regular_file(file, ec) && !ec;
+    }
+
     // The target must be a strict descendant of the approved root.
     inline bool IsPathInside(const fs::path& candidate, const fs::path& root)
     {

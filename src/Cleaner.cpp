@@ -59,13 +59,7 @@ namespace
         const fs::path& file,
         CleanCategory category)
     {
-        if (file.empty())
-            return false;
-
-        const DWORD attributes = GetFileAttributesW(file.c_str());
-        if (attributes == INVALID_FILE_ATTRIBUTES ||
-            (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 ||
-            (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+        if (!CleanupSafety::IsRegularNonReparseFile(file))
             return false;
 
         fs::path allowedRoot;

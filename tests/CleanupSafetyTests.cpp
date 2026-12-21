@@ -1,6 +1,7 @@
 #include "CleanupSafety.h"
 
 #include <iostream>
+#include <windows.h>
 #include <string>
 #include <vector>
 
@@ -40,6 +41,45 @@ int main()
 
     const fs::path firefoxRoot(L"C:\\Users\\Tester\\AppData\\Local\\Mozilla\\Firefox\\Profiles");
     check(CleanupSafety::HasApprovedCacheDirectory(firefoxRoot / L"abc.default-release" / L"cache2" / L"entries" / L"index", firefoxRoot, { L"cache2" }), "Firefox cache2 file accepted");
+
+
+    // Exercise file attributes against the real Windows filesystem, not just path strings.
+    wchar_t tempBase[MAX_PATH]{};
+    const DWORD tempLength = GetTempPathW(MAX_PATH, tempBase);
+    check(tempLength > 0 && tempLength < MAX_PATH, "Windows temporary directory is available");
+    if (tempLength > 0 && tempLength < MAX_PATH)
+    {
+        wchar_t uniquePath[MAX_PATH]{};
+        check(GetTempFileNameW(tempBase, L"PCC", 0, uniquePath) != 0, "temporary test path created");
+        const fs::path testRoot(uniquePath);
+        DeleteFileW(uniquePath);
+        check(CreateDirectoryW(testRoot.c_str(), nullptr) != 0, "temporary test directory created");
+
+        const fs::path ordinaryFile = testRoot / L"ordinary.tmp";
+        HANDLE fileHandle = CreateFileW(ordinaryFile.c_str(), GENERIC_WRITE, 0, nullptr,
+            CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        const bool fileCreated = fileHandle != INVALID_HANDLE_VALUE;
+        if (fileCreated) CloseHandle(fileHandle);
+        check(fileCreated, "ordinary test file created");
+        check(CleanupSafety::IsRegularNonReparseFile(ordinaryFile), "ordinary file accepted");
+        check(!CleanupSafety::IsRegularNonReparseFile(testRoot), "directory rejected as a deletion target");
+        check(!CleanupSafety::IsRegularNonReparseFile(testRoot / L"missing.tmp"), "missing file rejected");
+
+        const fs::path linkFile = testRoot / L"linked.tmp";
+        if (CreateSymbolicLinkW(linkFile.c_str(), ordinaryFile.c_str(), 0x2) ||
+            CreateSymbolicLinkW(linkFile.c_str(), ordinaryFile.c_str(), 0))
+        {
+            check(!CleanupSafety::IsRegularNonReparseFile(linkFile), "file symbolic link rejected");
+            DeleteFileW(linkFile.c_str());
+        }
+        else
+        {
+            std::cout << "[SKIP] symbolic-link test unavailable (Windows privilege/policy)\n";
+        }
+
+        DeleteFileW(ordinaryFile.c_str());
+        RemoveDirectoryW(testRoot.c_str());
+    }
 
     std::cout << "\nFailures: " << failures << '\n';
     return failures == 0 ? 0 : 1;
