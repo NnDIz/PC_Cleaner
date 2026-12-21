@@ -1014,23 +1014,10 @@ std::vector<CategoryResult> Cleaner::Scan(
                 CleanCategory::UserTemp
             );
 
-        wchar_t* userProfile = nullptr;
+        const fs::path temp = GetEnvironmentPath(L"TEMP");
 
-        if (
-            SUCCEEDED(
-                SHGetKnownFolderPath(
-                    FOLDERID_Profile,
-                    0,
-                    nullptr,
-                    &userProfile
-                )
-            )
-        )
+        if (IsDedicatedTempDirectory(temp))
         {
-            const fs::path temp =
-                fs::path(userProfile) /
-                L"AppData/Local/Temp";
-
             lastResults.push_back(
                 ScanFolder(
                     CleanCategory::UserTemp,
@@ -1041,19 +1028,14 @@ std::vector<CategoryResult> Cleaner::Scan(
                     range.second
                 )
             );
-
-            CoTaskMemFree(userProfile);
         }
-        else
+        else if (progress)
         {
-            if (progress)
-            {
-                progress(
-                    range.second,
-                    CleanCategory::UserTemp,
-                    L"Временные файлы"
-                );
-            }
+            progress(
+                range.second,
+                CleanCategory::UserTemp,
+                L"Папка TEMP пропущена: путь не похож на отдельную временную папку"
+            );
         }
     }
 
