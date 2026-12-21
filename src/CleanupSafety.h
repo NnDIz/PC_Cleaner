@@ -127,10 +127,14 @@ namespace CleanupSafety
         fs::path expected = expectedCanonicalPath;
         std::wstring expectedText = expected.native();
         if (expectedText.rfind(L"\\\\?\\UNC\\", 0) == 0)
+        {
             expectedText = L"\\\\" + expectedText.substr(8);
             expected = fs::path(expectedText);
+        }
         else if (expectedText.rfind(L"\\\\?\\", 0) == 0)
+        {
             expected = fs::path(expectedText.substr(4));
+        }
 
         if (!SamePath(fs::path(finalPath), expected))
             return false;
