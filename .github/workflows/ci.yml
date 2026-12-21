@@ -20,6 +20,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Remove committed build cache
+        shell: pwsh
+        run: Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue
+
       - name: Configure
         run: cmake -S . -B build -A x64
 
