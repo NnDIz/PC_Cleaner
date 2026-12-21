@@ -12,7 +12,7 @@ Designed for people who do not want to manage Windows folders or cleanup rules.
 2. Review the amount of temporary data found.
 3. Click **Clean safely** when ready.
 
-The simple scan checks the current user's temporary directory, the Windows temporary directory, and disposable browser cache folders for supported browsers. It does not include the Recycle Bin.
+The simple scan checks dedicated Temp/Tmp folders for the current user and Windows, plus disposable browser cache folders for supported browsers. A custom TEMP path that does not identify a dedicated Temp/Tmp folder is skipped rather than treated as a general-purpose folder. It does not include the Recycle Bin.
 
 Supported browser cache targets:
 - Google Chrome
@@ -37,6 +37,7 @@ The advanced mode lets the user select individual categories and review category
 - Do not clear cookies, saved passwords, browser sessions or browsing history.
 - Do not treat all browser profile data as disposable cache.
 - Skip files that are locked or inaccessible.
+- Revalidate each file against the category's approved root immediately before deletion; reject reparse points, directories and paths outside the allowlist.
 - Keep cleanup targets explicit and limited to known locations.
 
 ## Build
