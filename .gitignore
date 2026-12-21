@@ -1,0 +1,23 @@
+# CMake / Visual Studio build output
+/build/
+/out/
+/cmake-build-*/
+
+/ Visual Studio
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.VC.opendb
+
+# Generated binaries and debug symbols
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.obj
+*.lib
+
+# IDE and OS files
+.DS_Store
+Thumbs.db
