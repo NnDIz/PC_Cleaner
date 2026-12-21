@@ -35,6 +35,7 @@ Name: "desktopicon"; Description: "Создать ярлык на рабочем
 Source: "..\build\Release\PC_Cleaner.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\Release\WebView2Loader.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\build\Release\ui\*"; DestDir: "{app}\ui"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "MicrosoftEdgeWebView2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall
 
 [Icons]
 Name: "{autoprograms}\PC Cleaner"; Filename: "{app}\PC_Cleaner.exe"; WorkingDir: "{app}"
