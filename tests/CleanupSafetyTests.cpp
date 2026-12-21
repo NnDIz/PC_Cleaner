@@ -70,11 +70,36 @@ int main()
             CreateSymbolicLinkW(linkFile.c_str(), ordinaryFile.c_str(), 0))
         {
             check(!CleanupSafety::IsRegularNonReparseFile(linkFile), "file symbolic link rejected");
+            std::error_code canonicalEc;
+            const fs::path canonicalTarget = fs::canonical(ordinaryFile, canonicalEc);
+            std::uintmax_t deletedSize = 0;
+            check(!canonicalEc && !CleanupSafety::DeleteRegularFileIfUnchanged(
+                linkFile, canonicalTarget, deletedSize), "handle-based deletion rejects symbolic links");
+            check(fs::exists(linkFile), "rejected symbolic link remains untouched");
             DeleteFileW(linkFile.c_str());
         }
         else
         {
             std::cout << "[SKIP] symbolic-link test unavailable (Windows privilege/policy)\n";
+        }
+
+        const fs::path lockedFile = testRoot / L"locked.tmp";
+        HANDLE lockedHandle = CreateFileW(lockedFile.c_str(), GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_NEW,
+            FILE_ATTRIBUTE_NORMAL, nullptr);
+        const bool lockedCreated = lockedHandle != INVALID_HANDLE_VALUE;
+        check(lockedCreated, "locked-file test target created");
+        if (lockedCreated)
+        {
+            std::error_code lockedEc;
+            const fs::path canonicalLocked = fs::canonical(lockedFile, lockedEc);
+            std::uintmax_t deletedSize = 0;
+            check(!lockedEc && !CleanupSafety::DeleteRegularFileIfUnchanged(
+                lockedFile, canonicalLocked, deletedSize), "file held without delete sharing is skipped");
+            CloseHandle(lockedHandle);
+            check(CleanupSafety::DeleteRegularFileIfUnchanged(
+                lockedFile, canonicalLocked, deletedSize), "file can be deleted after lock is released");
+            check(!fs::exists(lockedFile), "handle-deleted file is absent");
         }
 
         DeleteFileW(ordinaryFile.c_str());
