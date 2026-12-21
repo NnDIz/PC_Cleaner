@@ -89,22 +89,34 @@ int main()
         }
 
         const fs::path lockedFile = testRoot / L"locked.tmp";
-        HANDLE lockedHandle = CreateFileW(lockedFile.c_str(), GENERIC_WRITE,
+        HANDLE createLockedHandle = CreateFileW(lockedFile.c_str(), GENERIC_WRITE,
             FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, CREATE_NEW,
             FILE_ATTRIBUTE_NORMAL, nullptr);
-        const bool lockedCreated = lockedHandle != INVALID_HANDLE_VALUE;
+        const bool lockedCreated = createLockedHandle != INVALID_HANDLE_VALUE;
         check(lockedCreated, "locked-file test target created");
         if (lockedCreated)
         {
+            CloseHandle(createLockedHandle);
             std::error_code lockedEc;
             const fs::path canonicalLocked = fs::canonical(lockedFile, lockedEc);
+            HANDLE lockHandle = CreateFileW(lockedFile.c_str(), GENERIC_READ,
+                FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                FILE_ATTRIBUTE_NORMAL, nullptr);
+            check(lockHandle != INVALID_HANDLE_VALUE, "test file opened without delete sharing");
             std::uintmax_t deletedSize = 0;
-            check(!lockedEc && !CleanupSafety::DeleteRegularFileIfUnchanged(
-                lockedFile, canonicalLocked, deletedSize), "file held without delete sharing is skipped");
-            CloseHandle(lockedHandle);
-            check(CleanupSafety::DeleteRegularFileIfUnchanged(
-                lockedFile, canonicalLocked, deletedSize), "file can be deleted after lock is released");
-            check(!fs::exists(lockedFile), "handle-deleted file is absent");
+            if (lockHandle != INVALID_HANDLE_VALUE)
+            {
+                check(!lockedEc && !CleanupSafety::DeleteRegularFileIfUnchanged(
+                    lockedFile, canonicalLocked, deletedSize), "file held without delete sharing is skipped");
+                CloseHandle(lockHandle);
+                check(CleanupSafety::DeleteRegularFileIfUnchanged(
+                    lockedFile, canonicalLocked, deletedSize), "file can be deleted after lock is released");
+                check(!fs::exists(lockedFile), "handle-deleted file is absent");
+            }
+            else
+            {
+                DeleteFileW(lockedFile.c_str());
+            }
         }
 
         DeleteFileW(ordinaryFile.c_str());
