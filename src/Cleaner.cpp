@@ -5,6 +5,7 @@
 
 #include <system_error>
 #include <algorithm>
+#include <array>
 
 namespace fs = std::filesystem;
 
@@ -1297,16 +1298,14 @@ std::vector<CategoryResult> Cleaner::QuickScan(
         progress(
             0,
             CleanCategory::UserTemp,
-            L"Подготовка быстрой очистки..."
+            L"Подготовка безопасной проверки..."
         );
     }
 
     if (IsScanCancelled())
         return {};
 
-    const wchar_t* temp =
-        _wgetenv(L"TEMP");
-
+    const wchar_t* temp = _wgetenv(L"TEMP");
     if (temp && *temp)
     {
         results.push_back(
@@ -1316,7 +1315,7 @@ std::vector<CategoryResult> Cleaner::QuickScan(
                 fs::path(temp),
                 progress,
                 0,
-                25
+                18
             )
         );
     }
@@ -1324,9 +1323,7 @@ std::vector<CategoryResult> Cleaner::QuickScan(
     if (IsScanCancelled())
         return {};
 
-    const wchar_t* windowsDir =
-        _wgetenv(L"WINDIR");
-
+    const wchar_t* windowsDir = _wgetenv(L"WINDIR");
     if (windowsDir && *windowsDir)
     {
         results.push_back(
@@ -1335,8 +1332,8 @@ std::vector<CategoryResult> Cleaner::QuickScan(
                 L"Временные файлы Windows",
                 fs::path(windowsDir) / L"Temp",
                 progress,
-                25,
-                45
+                18,
+                32
             )
         );
     }
@@ -1344,36 +1341,95 @@ std::vector<CategoryResult> Cleaner::QuickScan(
     if (IsScanCancelled())
         return {};
 
-    const wchar_t* localAppData =
-        _wgetenv(L"LOCALAPPDATA");
+    const wchar_t* localAppData = _wgetenv(L"LOCALAPPDATA");
+    const wchar_t* roamingAppData = _wgetenv(L"APPDATA");
 
     if (localAppData && *localAppData)
     {
         const fs::path local(localAppData);
 
-        ScanBrowser(
-            results,
-            CleanCategory::Chrome,
-            L"Google Chrome",
-            local /
-            L"Google/Chrome/User Data",
-            progress,
-            45,
-            60
+        ScanBrowser(results, CleanCategory::Chrome, L"Google Chrome",
+            local / L"Google/Chrome/User Data", progress, 32, 40);
+        if (IsScanCancelled()) return {};
+
+        ScanBrowser(results, CleanCategory::Edge, L"Microsoft Edge",
+            local / L"Microsoft/Edge/User Data", progress, 40, 48);
+        if (IsScanCancelled()) return {};
+
+        ScanFirefox(results, progress, 48, 56);
+        if (IsScanCancelled()) return {};
+
+        ScanBrowser(results, CleanCategory::Brave, L"Brave",
+            local / L"BraveSoftware/Brave-Browser/User Data", progress, 74, 80);
+        if (IsScanCancelled()) return {};
+
+        ScanBrowser(results, CleanCategory::Vivaldi, L"Vivaldi",
+            local / L"Vivaldi/User Data", progress, 80, 85);
+        if (IsScanCancelled()) return {};
+
+        ScanBrowser(results, CleanCategory::Yandex, L"Яндекс Браузер",
+            local / L"Yandex/YandexBrowser/User Data", progress, 85, 91);
+        if (IsScanCancelled()) return {};
+
+        ScanBrowser(results, CleanCategory::Arc, L"Arc",
+            local / L"Arc/User Data", progress, 91, 96);
+        if (IsScanCancelled()) return {};
+    }
+
+    if (roamingAppData && *roamingAppData)
+    {
+        const fs::path roaming(roamingAppData);
+
+        auto scanOperaCache = [&](CleanCategory category,
+                                  const std::wstring& name,
+                                  const fs::path& browserRoot,
+                                  int progressStart,
+                                  int progressEnd)
+        {
+            const int segment = (progressEnd - progressStart) / 3;
+            const std::array<std::wstring, 3> cacheNames =
+            {
+                L"Cache",
+                L"Code Cache",
+                L"GPUCache"
+            };
+
+            for (size_t i = 0; i < cacheNames.size(); ++i)
+            {
+                if (IsScanCancelled())
+                    return;
+
+                const int itemStart = progressStart + static_cast<int>(i) * segment;
+                const int itemEnd = (i == 2) ? progressEnd : itemStart + segment;
+
+                results.push_back(
+                    ScanFolder(
+                        category,
+                        name,
+                        browserRoot / cacheNames[i],
+                        progress,
+                        itemStart,
+                        itemEnd
+                    )
+                );
+            }
+        };
+
+        scanOperaCache(
+            CleanCategory::Opera,
+            L"Opera",
+            roaming / L"Opera Software/Opera Stable",
+            56,
+            65
         );
+        if (IsScanCancelled()) return {};
 
-        if (IsScanCancelled())
-            return {};
-
-        ScanBrowser(
-            results,
-            CleanCategory::Edge,
-            L"Microsoft Edge",
-            local /
-            L"Microsoft/Edge/User Data",
-            progress,
-            60,
-            75
+        scanOperaCache(
+            CleanCategory::OperaGX,
+            L"Opera GX",
+            roaming / L"Opera Software/Opera GX Stable",
+            65,
+            74
         );
     }
 
@@ -1381,7 +1437,6 @@ std::vector<CategoryResult> Cleaner::QuickScan(
         return {};
 
     lastResults = results;
-
     scanCompleted.store(true);
 
     if (progress)
@@ -1389,7 +1444,7 @@ std::vector<CategoryResult> Cleaner::QuickScan(
         progress(
             100,
             CleanCategory::UserTemp,
-            L"Быстрая проверка завершена"
+            L"Безопасная проверка завершена"
         );
     }
 
@@ -1514,7 +1569,14 @@ CleanupResult Cleaner::QuickClean()
         CleanCategory::UserTemp,
         CleanCategory::WindowsTemp,
         CleanCategory::Chrome,
-        CleanCategory::Edge
+        CleanCategory::Edge,
+        CleanCategory::Firefox,
+        CleanCategory::Opera,
+        CleanCategory::OperaGX,
+        CleanCategory::Brave,
+        CleanCategory::Vivaldi,
+        CleanCategory::Yandex,
+        CleanCategory::Arc
     };
 
     return Clean(categories);
