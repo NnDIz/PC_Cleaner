@@ -1363,6 +1363,10 @@ int WINAPI wWinMain(
     int nCmdShow
 )
 {
+    // Prevent Windows from bitmap-scaling the entire WebView window.
+    // Per-monitor v2 keeps text and controls crisp at non-100% display scaling.
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
     HRESULT hr =
         CoInitializeEx(
             nullptr,
