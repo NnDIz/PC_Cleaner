@@ -13,6 +13,13 @@ jobs:
       - name: Clean stale CMake cache
         shell: pwsh
         run: Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue
+      - name: Verify release version
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Release tag $env:GITHUB_REF_NAME does not match VERSION ($version)."
+          }
       - name: Configure
         run: cmake -S . -B build -A x64
       - name: Build
@@ -27,8 +34,9 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
+          $version = (Get-Content VERSION -Raw).Trim()
           New-Item -ItemType Directory -Force release | Out-Null
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.1 installer\PC-Cleaner.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" installer\PC-Cleaner.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package portable build
         shell: pwsh
