@@ -67,6 +67,7 @@ public:
 
     CleanupResult QuickClean();
 
+    void PrepareScan();
     void CancelScan();
 
     bool IsScanCancelled() const;
