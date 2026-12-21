@@ -61,7 +61,11 @@ A portable ZIP is also published for users who prefer not to install the applica
 
 ## Updates
 
-Push a version tag such as `v1.0.2`. GitHub Actions creates a Windows x64 ZIP release asset named `PC-Cleaner-win-x64.zip` and a matching `PC-Cleaner-win-x64.zip.sha256` checksum file. The updater downloads both over HTTPS, verifies SHA-256 before installation, extracts into a staging directory, backs up the current installation, applies the update and restores the backup if copying fails. The app restarts after the installer confirms the old process has exited.
+The application checks GitHub Releases automatically on startup; users can also run a manual check in the **Update Center**. When a newer stable release is available, the app displays the version and release notes and offers **Download and install**.
+
+After the release changes have been merged into `master`, publish a release by running the **Build and publish PC Cleaner** workflow from the `master` branch, or push a matching version tag such as `v1.0.2`. The workflow verifies the root `VERSION`, builds the Windows x64 installer and portable ZIP, and publishes both packages with SHA-256 checksum files. Manual publishing is intentionally blocked from non-`master` branches.
+
+The updater downloads the portable ZIP and its checksum over HTTPS, verifies SHA-256 before installation, extracts into a staging directory, backs up the current installation, replaces the application files and restores the backup if copying or first startup fails. The app restarts after the installer confirms the old process has exited.
 
 Keep the archive layout stable: `PC_Cleaner.exe`, `WebView2Loader.dll`, and `ui/` (including `ui/index.html`) at the archive root. The updater requires the checksum asset; older releases without it are intentionally not installed.
 
