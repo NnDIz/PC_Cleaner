@@ -431,7 +431,7 @@ namespace
             << L"$backup = Join-Path $work 'backup'\n"
             << L"$hadInstall = $false\n"
             << L"try {\n"
-            << L"  Wait-Process -Id " << processId << L" -Timeout 180\n"
+            << L"  if (Get-Process -Id " << processId << L" -ErrorAction SilentlyContinue) { Wait-Process -Id " << processId << L" -Timeout 180; if (Get-Process -Id " << processId << L" -ErrorAction SilentlyContinue) { throw 'Application did not close in time.' } }\n"
             << L"  $expected = (Get-Content -LiteralPath $checksumFile -Raw).Trim().ToLowerInvariant()\n"
             << L"  if ($expected -notmatch '^[a-f0-9]{64}$') { throw 'Invalid SHA-256 checksum file.' }\n"
             << L"  $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()\n"
