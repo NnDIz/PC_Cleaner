@@ -11,6 +11,10 @@
 #include <cctype>
 #include <filesystem>
 #include <memory>
+#include <mutex>
+#include <functional>
+#include <exception>
+#include <utility>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -31,6 +35,16 @@ Cleaner g_cleaner;
 Cleaner g_quickCleaner;
 
 std::atomic<bool> g_closing{ false };
+std::atomic<bool> g_operationInProgress{ false };
+std::mutex g_workersMutex;
+
+struct ManagedWorker
+{
+    std::thread thread;
+    std::shared_ptr<std::atomic<bool>> done;
+};
+
+std::vector<ManagedWorker> g_workers;
 
 constexpr UINT WM_APP_WEB_MESSAGE =
     WM_APP + 1;
@@ -304,6 +318,111 @@ void QueueWebMessage(
     }
 }
 
+// Keep worker lifetimes inside the application lifetime.
+// The UI thread owns the worker list; workers never mutate it.
+void LaunchWorker(std::function<void()> task)
+{
+    std::lock_guard<std::mutex> lock(g_workersMutex);
+
+    // Reap completed workers so repeated scans and update checks do not
+    // accumulate joinable thread objects for the whole application session.
+    for (auto it = g_workers.begin(); it != g_workers.end();)
+    {
+        if (it->done && it->done->load())
+        {
+            if (it->thread.joinable())
+                it->thread.join();
+
+            it = g_workers.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    g_workers.emplace_back();
+    auto& worker = g_workers.back();
+    worker.done = done;
+
+    try
+    {
+        worker.thread = std::thread(
+            [task = std::move(task), done]() mutable
+            {
+                try
+                {
+                    task();
+                }
+                catch (const std::exception&)
+                {
+                    QueueWebMessage(
+                        R"({"type":"error","message":"Внутренняя ошибка фоновой операции."})"
+                    );
+                }
+                catch (...)
+                {
+                    QueueWebMessage(
+                        R"({"type":"error","message":"Неизвестная ошибка фоновой операции."})"
+                    );
+                }
+
+                done->store(true);
+            }
+        );
+    }
+    catch (...)
+    {
+        g_workers.pop_back();
+        throw;
+    }
+}
+
+bool LaunchOperation(
+    std::function<void()> task,
+    std::function<void()> prepare = {})
+{
+    bool expected = false;
+    if (!g_operationInProgress.compare_exchange_strong(expected, true))
+    {
+        QueueWebMessage(
+            R"({"type":"error","message":"Дождитесь завершения текущей операции."})"
+        );
+        return false;
+    }
+
+    try
+    {
+        if (prepare)
+            prepare();
+
+        LaunchWorker(
+            [task = std::move(task)]() mutable
+            {
+                struct OperationReset
+                {
+                    ~OperationReset()
+                    {
+                        g_operationInProgress.store(false);
+                    }
+                } reset;
+
+                task();
+            }
+        );
+        return true;
+    }
+    catch (...)
+    {
+        g_operationInProgress.store(false);
+        QueueWebMessage(
+            R"({"type":"error","message":"Не удалось запустить фоновую операцию."})"
+        );
+        return false;
+    }
+}
+
 // ============================================================
 // PROGRESS LIMITER
 // ============================================================
@@ -420,11 +539,9 @@ void StartScan(
     if (g_closing)
         return;
 
-    std::thread(
+    LaunchOperation(
         [categories]()
         {
-            g_cleaner.CancelScan();
-
             QueueWebMessage(
                 R"({"type":"scanStarted"})"
             );
@@ -510,8 +627,12 @@ void StartScan(
                 0,
                 0
             );
+        },
+        []()
+        {
+            g_cleaner.PrepareScan();
         }
-    ).detach();
+    );
 }
 
 // ============================================================
@@ -523,11 +644,9 @@ void StartQuickScan()
     if (g_closing)
         return;
 
-    std::thread(
+    LaunchOperation(
         []()
         {
-            g_quickCleaner.CancelScan();
-
             QueueWebMessage(
                 R"({"type":"quickScanStarted"})"
             );
@@ -612,8 +731,12 @@ void StartQuickScan()
                 0,
                 0
             );
+        },
+        []()
+        {
+            g_quickCleaner.PrepareScan();
         }
-    ).detach();
+    );
 }
 
 // ============================================================
@@ -627,7 +750,7 @@ void StartClean(
     if (g_closing)
         return;
 
-    std::thread(
+    LaunchOperation(
         [categories]()
         {
             QueueWebMessage(
@@ -668,7 +791,7 @@ void StartClean(
                 0
             );
         }
-    ).detach();
+    );
 }
 
 void StartQuickClean()
@@ -676,7 +799,7 @@ void StartQuickClean()
     if (g_closing)
         return;
 
-    std::thread(
+    LaunchOperation(
         []()
         {
             QueueWebMessage(
@@ -684,7 +807,7 @@ void StartQuickClean()
             );
 
             CleanupResult result =
-                g_cleaner.QuickClean();
+                g_quickCleaner.QuickClean();
 
             if (g_closing)
                 return;
@@ -715,7 +838,7 @@ void StartQuickClean()
                 0
             );
         }
-    ).detach();
+    );
 }
 
 // ============================================================
@@ -733,12 +856,65 @@ void HandleWebMessage(
         WideToUtf8(message);
 
     std::string command;
+    std::vector<CleanCategory> selectedCategories;
+
+    // --------------------------------------------------------
+    // Selected categories from the UI: "scan:0,2,11" / "clean:0,2,11"
+    // --------------------------------------------------------
+
+    auto parseSelectedCategories =
+        [&](const std::string& prefix) -> bool
+        {
+            if (msg.rfind(prefix, 0) != 0)
+                return false;
+
+            std::stringstream input(msg.substr(prefix.length()));
+            std::string token;
+
+            while (std::getline(input, token, ','))
+            {
+                if (token.empty())
+                    return false;
+
+                try
+                {
+                    size_t parsed = 0;
+                    const int value = std::stoi(token, &parsed);
+
+                    if (parsed != token.size() || value < 0 || value > 11)
+                        return false;
+
+                    selectedCategories.push_back(
+                        static_cast<CleanCategory>(value)
+                    );
+                }
+                catch (...)
+                {
+                    return false;
+                }
+            }
+
+            return !selectedCategories.empty();
+        };
+
+    if (msg.rfind("scan:", 0) == 0)
+    {
+        command = parseSelectedCategories("scan:")
+            ? "scanselected"
+            : "invalidselection";
+    }
+    else if (msg.rfind("clean:", 0) == 0)
+    {
+        command = parseSelectedCategories("clean:")
+            ? "cleanselected"
+            : "invalidselection";
+    }
 
     // --------------------------------------------------------
     // Direct command
     // --------------------------------------------------------
 
-    if (
+    else if (
         msg == "quickScan" ||
         msg == "quickClean" ||
         msg == "scan" ||
@@ -852,24 +1028,58 @@ void HandleWebMessage(
     }
 
     // --------------------------------------------------------
+    // SELECTED CATEGORY OPERATIONS
+    if (command == "scanselected")
+    {
+        StartScan(selectedCategories);
+        return;
+    }
+
+    if (command == "cleanselected")
+    {
+        StartClean(selectedCategories);
+        return;
+    }
+
+    if (command == "invalidselection")
+    {
+        QueueWebMessage(
+            R"({"type":"error","message":"Выбраны некорректные категории. Обновите интерфейс и повторите попытку."})"
+        );
+        return;
+    }
+
+    // --------------------------------------------------------
     // APPLICATION UPDATES
     if (command == "checkupdates")
     {
-        std::thread([](){ QueueWebMessage(CheckForUpdatesJson()); }).detach();
+        LaunchWorker([](){ QueueWebMessage(CheckForUpdatesJson()); });
         return;
     }
     if (command == "downloadupdate")
     {
         std::regex urlRe("\\\"url\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
-        std::smatch match;
-        if (std::regex_search(msg, match, urlRe))
+        std::regex checksumRe("\\\"checksumUrl\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
+        std::smatch urlMatch;
+        std::smatch checksumMatch;
+
+        if (std::regex_search(msg, urlMatch, urlRe) &&
+            std::regex_search(msg, checksumMatch, checksumRe))
         {
-            const std::string url = match[1].str();
-            std::thread([url](){
+            const std::string url = urlMatch[1].str();
+            const std::string checksumUrl = checksumMatch[1].str();
+
+            LaunchWorker([url, checksumUrl](){
                 QueueWebMessage(R"({"type":"updateDownloadStarted"})");
-                if (!DownloadAndInstallUpdate(url, g_hWnd))
-                    QueueWebMessage(R"({"type":"updateDownloadError","message":"Не удалось загрузить или установить обновление."})");
-            }).detach();
+                if (!DownloadAndInstallUpdate(url, checksumUrl, g_hWnd))
+                    QueueWebMessage(R"({"type":"updateDownloadError","message":"Не удалось проверить, загрузить или установить обновление. Текущая версия сохранена."})");
+            });
+        }
+        else
+        {
+            QueueWebMessage(
+                R"({"type":"updateDownloadError","message":"Не удалось проверить ссылку и контрольную сумму обновления."})"
+            );
         }
         return;
     }
@@ -1106,6 +1316,23 @@ LRESULT CALLBACK WindowProc(
     // --------------------------------------------------------
 
     case WM_DESTROY:
+
+        g_closing = true;
+
+        // Stop accepting work, then wait for every worker before process teardown.
+        {
+            std::vector<ManagedWorker> workers;
+            {
+                std::lock_guard<std::mutex> lock(g_workersMutex);
+                workers.swap(g_workers);
+            }
+
+            for (auto& worker : workers)
+            {
+                if (worker.thread.joinable())
+                    worker.thread.join();
+            }
+        }
 
         g_webView.Reset();
         g_controller.Reset();

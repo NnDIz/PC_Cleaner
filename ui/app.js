@@ -60,16 +60,22 @@ function formatBytes(bytes)
 
 function formatFiles(count)
 {
-    if (count === 1)
-        return "1 файл";
+    const value = Math.max(0, Math.floor(Number(count) || 0));
+    const lastDigit = value % 10;
+    const lastTwoDigits = value % 100;
 
-    if (
-        count >= 2 &&
-        count <= 4
+    let word = "файлов";
+
+    if (lastDigit === 1 && lastTwoDigits !== 11)
+        word = "файл";
+    else if (
+        lastDigit >= 2 &&
+        lastDigit <= 4 &&
+        (lastTwoDigits < 12 || lastTwoDigits > 14)
     )
-        return `${count} файла`;
+        word = "файла";
 
-    return `${count} файлов`;
+    return `${value} ${word}`;
 }
 
 
@@ -95,6 +101,10 @@ function updateSelected()
             checkbox.checked
         );
     });
+
+    // A changed selection invalidates the previous deep-scan result.
+    if (cleanButton)
+        cleanButton.disabled = true;
 }
 
 
@@ -110,6 +120,7 @@ document.querySelectorAll(
 
 
 let isScanning = false;
+let isQuickScanning = false;
 
 scanButton.addEventListener(
     "click",
@@ -157,7 +168,7 @@ scanButton.addEventListener(
                 "Выберите хотя бы одну категорию.";
 
             scanButton.textContent =
-                "Сканировать";
+                "Проверить выбранное";
 
             scanButton.disabled = false;
 
@@ -211,33 +222,84 @@ cleanButton.addEventListener(
 );
 
 
-function resetScanState()
+function resetScanState(cleanAvailable = false)
 {
     isScanning = false;
 
     scanButton.disabled = false;
-    scanButton.textContent = "Сканировать";
+    scanButton.textContent = "Проверить выбранное";
 
-    cleanButton.disabled = false;
+    cleanButton.disabled = !cleanAvailable;
+}
+
+function summarizeScanResults(data)
+{
+    const rows = Array.isArray(data?.results) ? data.results : [];
+    const categoryIds = {
+        userTemp: "0",
+        windowsTemp: "1",
+        chrome: "2",
+        edge: "3",
+        firefox: "4",
+        opera: "5",
+        operaGX: "6",
+        brave: "7",
+        vivaldi: "8",
+        yandex: "9",
+        arc: "10",
+        recycleBin: "11"
+    };
+
+    const totals = {
+        totalSize: 0,
+        totalFiles: 0,
+        categories: []
+    };
+
+    for (const row of rows)
+    {
+        const size = Math.max(0, Number(row?.size) || 0);
+        const files = Math.max(0, Number(row?.files) || 0);
+
+        totals.totalSize += size;
+        totals.totalFiles += files;
+
+        const categoryId = categoryIds[row?.category];
+        if (categoryId !== undefined)
+        {
+            const existing = totals.categories.find(item => item.category === categoryId);
+            if (existing)
+            {
+                existing.size += size;
+                existing.files += files;
+            }
+            else
+            {
+                totals.categories.push({
+                    category: categoryId,
+                    size,
+                    files
+                });
+            }
+        }
+    }
+
+    return totals;
 }
 
 function handleScanResult(data)
 {
+    const summary = summarizeScanResults(data);
+
     totalSize.textContent =
-        formatBytes(data.totalSize);
+        formatBytes(summary.totalSize);
 
     totalFiles.textContent =
-        formatFiles(data.totalFiles);
+        formatFiles(summary.totalFiles);
 
-    percent.textContent =
-        data.totalSize > 0
-            ? "100%"
-            : "0%";
+    percent.textContent = "100%";
 
-    const angle =
-        data.totalSize > 0
-            ? 360
-            : 0;
+    const angle = 360;
 
     circle.style.background =
         `conic-gradient(
@@ -245,45 +307,77 @@ function handleScanResult(data)
             rgba(255,255,255,.06) ${angle}deg
         )`;
 
-    document.querySelectorAll(
-        ".category-size"
-    ).forEach(element =>
+    document.querySelectorAll(".category-size").forEach(element =>
     {
         element.textContent = "0 B";
     });
 
-    data.categories.forEach(item =>
+    summary.categories.forEach(item =>
     {
-        const element =
-            document.querySelector(
-                `[data-category="${item.category}"]`
-            );
+        const element = document.querySelector(
+            `[data-category="${item.category}"]`
+        );
 
         if (element)
         {
-            element.textContent =
-                formatBytes(item.size);
+            element.textContent = formatBytes(item.size);
         }
     });
 
-    status.textContent =
-        "Сканирование завершено";
+    status.textContent = "Сканирование завершено";
 
-    if (data.totalSize > 0)
-    {
-        message.textContent =
-            `Найдено ${formatBytes(data.totalSize)} ` +
-            `в ${formatFiles(data.totalFiles)}.`;
-    }
-    else
-    {
-        message.textContent =
-            "Ненужных файлов не найдено.";
-    }
+    message.textContent = summary.totalSize > 0
+        ? `Найдено ${formatBytes(summary.totalSize)} в ${formatFiles(summary.totalFiles)}.`
+        : "Ненужных файлов не найдено.";
 
-    resetScanState();
+    if (quickCleanSize)
+        quickCleanSize.textContent = formatBytes(summary.totalSize);
+    if (quickCleanFiles)
+        quickCleanFiles.textContent = summary.totalFiles > 0
+            ? `${formatFiles(summary.totalFiles)} найдено`
+            : "Ничего лишнего не найдено";
+
+    resetScanState(summary.totalFiles > 0);
 }
 
+
+function handleQuickCleanResult(data)
+{
+    isQuickScanning = false;
+    status.textContent = "Безопасная очистка завершена";
+
+    message.textContent =
+        `Освобождено ${formatBytes(data.freed)}. ` +
+        `Удалено: ${formatFiles(data.deleted)}. ` +
+        `Пропущено: ${formatFiles(data.skipped)}. Запустите проверку повторно для обновления результатов.`;
+
+    if (quickScanButton)
+    {
+        quickScanButton.disabled = false;
+        quickScanButton.textContent = "Проверить компьютер";
+    }
+
+    if (quickCleanButton)
+        quickCleanButton.disabled = true;
+
+    if (quickCleanSize)
+        quickCleanSize.textContent = "0 B";
+
+    if (quickCleanFiles)
+        quickCleanFiles.textContent = "Проверка нужна после очистки";
+
+    if (totalSize)
+        totalSize.textContent = formatBytes(data.freed || 0);
+    if (totalFiles)
+        totalFiles.textContent = `${formatFiles(data.deleted || 0)} удалено`;
+    if (percent)
+        percent.textContent = "100%";
+    if (circle)
+        circle.style.background = "conic-gradient(var(--green) 360deg, rgba(255,255,255,.06) 360deg)";
+
+    if (quickScanButton)
+        quickScanButton.disabled = false;
+}
 
 function handleCleanResult(data)
 {
@@ -407,8 +501,18 @@ window.chrome.webview.addEventListener(
                     data.category || "Проверяем...";
             }
 
-            status.textContent =
-                "Проверяем...";
+            if (typeof data.percent === "number")
+            {
+                const progress = Math.max(0, Math.min(100, data.percent));
+                percent.textContent = `${progress}%`;
+                circle.style.background =
+                    `conic-gradient(var(--accent) ${progress * 3.6}deg, rgba(255,255,255,.06) ${progress * 3.6}deg)`;
+            }
+
+            status.textContent = "Проверяем...";
+
+            if (data.name && quickCleanFiles)
+                quickCleanFiles.textContent = data.name;
 
             break;
 
@@ -432,9 +536,10 @@ window.chrome.webview.addEventListener(
             status.textContent =
                 "Быстрая проверка завершена";
 
+            const quickSummary = summarizeScanResults(data);
             message.textContent =
-                data.totalSize > 0
-                    ? `Найдено ${formatBytes(data.totalSize)} в ${formatFiles(data.totalFiles)}.`
+                quickSummary.totalSize > 0
+                    ? `Найдено ${formatBytes(quickSummary.totalSize)} в ${formatFiles(quickSummary.totalFiles)}.`
                     : "Мусор не найден.";
 
             break;
@@ -451,7 +556,7 @@ window.chrome.webview.addEventListener(
 
             if (quickCleanButton)
             {
-                quickCleanButton.disabled = false;
+                quickCleanButton.disabled = true;
             }
 
             status.textContent =
@@ -469,6 +574,19 @@ window.chrome.webview.addEventListener(
 
                 break;
 
+            case "quickCleanStarted":
+
+                status.textContent = "Быстрая очистка...";
+                message.textContent = "Удаляем найденные временные файлы и кэш браузеров.";
+
+                break;
+
+            case "quickCleanResult":
+
+                handleQuickCleanResult(data);
+
+                break;
+
             case "cleanResult":
 
                 handleCleanResult(
@@ -480,9 +598,20 @@ window.chrome.webview.addEventListener(
             case "error":
 
                 message.textContent =
-                    data.message;
+                    data.message || "Не удалось выполнить операцию.";
 
+                status.textContent = "Операция не выполнена";
+                isQuickScanning = false;
                 resetScanState();
+
+                if (quickScanButton)
+                {
+                    quickScanButton.disabled = false;
+                    quickScanButton.textContent = "Проверить компьютер";
+                }
+
+                if (quickCleanButton)
+                    quickCleanButton.disabled = true;
 
                 break;
             }
@@ -544,62 +673,31 @@ function formatQuickSize(bytes)
 
 function updateQuickResult(data)
 {
-    if (!data)
-        return;
-
-    const totalSize =
-        Number(data.totalSize || 0);
-
-    const totalFiles =
-        Number(data.totalFiles || 0);
+    const summary = summarizeScanResults(data);
+    const totalBytes = summary.totalSize;
+    const fileCount = summary.totalFiles;
 
     if (quickCleanSize)
-    {
-        quickCleanSize.textContent =
-            formatQuickSize(totalSize);
-    }
+        quickCleanSize.textContent = formatQuickSize(totalBytes);
 
     if (quickCleanFiles)
-    {
-        if (totalFiles === 0)
-        {
-            quickCleanFiles.textContent =
-                "Мусор не найден";
-        }
-        else
-        {
-            let word = "файлов";
-
-            if (
-                totalFiles % 10 === 1 &&
-                totalFiles % 100 !== 11
-            )
-            {
-                word = "файл";
-            }
-            else if (
-                totalFiles % 10 >= 2 &&
-                totalFiles % 10 <= 4 &&
-                (
-                    totalFiles % 100 < 10 ||
-                    totalFiles % 100 >= 20
-                )
-            )
-            {
-                word = "файла";
-            }
-
-            quickCleanFiles.textContent =
-                totalFiles +
-                " " +
-                word +
-                " можно удалить";
-        }
-    }
+        quickCleanFiles.textContent = fileCount > 0
+            ? `${formatFiles(fileCount)} можно безопасно очистить`
+            : "Ничего лишнего не найдено";
 
     if (quickCleanButton)
-        quickCleanButton.disabled =
-            totalFiles === 0;
+        quickCleanButton.disabled = fileCount === 0;
+
+    if (totalSize)
+        totalSize.textContent = formatQuickSize(totalBytes);
+    if (totalFiles)
+        totalFiles.textContent = fileCount > 0
+            ? `${formatFiles(fileCount)} найдено`
+            : "Запустите проверку";
+    if (percent)
+        percent.textContent = "100%";
+    if (circle)
+        circle.style.background = "conic-gradient(var(--accent) 360deg, rgba(255,255,255,.06) 0deg)";
 }
 
 if (quickScanButton)
@@ -655,6 +753,40 @@ if (quickCleanButton)
 }
 
 
+
+
+/* Simple / advanced workspace navigation */
+function setWorkspaceMode(mode)
+{
+    const advanced = mode === "advanced";
+    const overviewPanel = document.getElementById("overviewPanel");
+    const advancedPanel = document.getElementById("advancedPanel");
+    const simpleButton = document.getElementById("simpleModeToggle");
+    const advancedButton = document.getElementById("advancedModeToggle");
+    const pageTitle = document.getElementById("pageTitle");
+    const pageDescription = document.getElementById("pageDescription");
+
+    overviewPanel.hidden = advanced;
+    advancedPanel.hidden = !advanced;
+    simpleButton.classList.toggle("active", !advanced);
+    advancedButton.classList.toggle("active", advanced);
+    simpleButton.toggleAttribute("aria-current", !advanced);
+    advancedButton.toggleAttribute("aria-current", advanced);
+
+    pageTitle.textContent = advanced
+        ? "Глубокая очистка"
+        : "Добро пожаловать в PC Cleaner";
+    pageDescription.textContent = advanced
+        ? "Точный контроль категорий и результатов. Выбирайте только то, назначение чего понимаете."
+        : "Найдём временные файлы и поможем освободить место — без сложных настроек.";
+}
+
+document.getElementById("simpleModeToggle")?.addEventListener("click", () => setWorkspaceMode("simple"));
+document.getElementById("advancedModeToggle")?.addEventListener("click", () => setWorkspaceMode("advanced"));
+document.getElementById("openAdvancedButton")?.addEventListener("click", () => setWorkspaceMode("advanced"));
+
+setWorkspaceMode("simple");
+
 /* GitHub Releases updater */
 const checkUpdatesButton = document.getElementById("checkUpdatesButton");
 const downloadUpdateButton = document.getElementById("downloadUpdateButton");
@@ -663,7 +795,13 @@ const updateNotes = document.getElementById("updateNotes");
 const updateState = document.getElementById("updateState");
 const updateStateLabel = document.getElementById("updateStateLabel");
 
+const appVersion = window.PC_CLEANER_VERSION || "unknown";
+document.querySelectorAll(".brand-version").forEach(element => { element.textContent = appVersion; });
+document.querySelectorAll(".update-version").forEach(element => { element.textContent = "VERSION " + appVersion; });
+if (updateStatus) updateStatus.textContent = "Текущая версия: " + appVersion;
+
 let availableUpdateUrl = "";
+let availableChecksumUrl = "";
 
 function setUpdateState(state, label) {
     if (updateState) {
@@ -675,11 +813,15 @@ function setUpdateState(state, label) {
     }
 }
 
-checkUpdatesButton?.addEventListener("click", () => {
-    checkUpdatesButton.disabled = true;
+function requestUpdateCheck(automatic = false) {
+    if (checkUpdatesButton) {
+        checkUpdatesButton.disabled = true;
+    }
 
     if (updateStatus) {
-        updateStatus.textContent = "Проверяем наличие новой версии...";
+        updateStatus.textContent = automatic
+            ? "Автоматически проверяем обновления..."
+            : "Проверяем наличие новой версии...";
     }
 
     if (updateNotes) {
@@ -696,7 +838,12 @@ checkUpdatesButton?.addEventListener("click", () => {
     window.chrome.webview.postMessage(
         JSON.stringify({ type: "checkUpdates" })
     );
-});
+}
+
+checkUpdatesButton?.addEventListener("click", () => requestUpdateCheck(false));
+
+// Проверяем обновления при каждом запуске. Ошибка сети не блокирует работу очистки.
+requestUpdateCheck(true);
 
 downloadUpdateButton?.addEventListener("click", () => {
     if (!availableUpdateUrl) {
@@ -714,7 +861,8 @@ downloadUpdateButton?.addEventListener("click", () => {
     window.chrome.webview.postMessage(
         JSON.stringify({
             type: "downloadUpdate",
-            url: availableUpdateUrl
+            url: availableUpdateUrl,
+            checksumUrl: availableChecksumUrl
         })
     );
 });
@@ -740,6 +888,7 @@ window.chrome.webview.addEventListener("message", event => {
 
     if (data.type === "updateUpToDate") {
         availableUpdateUrl = "";
+        availableChecksumUrl = "";
 
         if (updateStatus) {
             updateStatus.textContent =
@@ -756,6 +905,7 @@ window.chrome.webview.addEventListener("message", event => {
 
     if (data.type === "updateAvailable") {
         availableUpdateUrl = data.url || "";
+        availableChecksumUrl = data.checksumUrl || "";
 
         if (updateStatus) {
             updateStatus.textContent =
@@ -768,7 +918,7 @@ window.chrome.webview.addEventListener("message", event => {
         }
 
         if (downloadUpdateButton) {
-            downloadUpdateButton.hidden = !availableUpdateUrl;
+            downloadUpdateButton.hidden = !availableUpdateUrl || !availableChecksumUrl;
             downloadUpdateButton.disabled = false;
         }
 
@@ -776,6 +926,14 @@ window.chrome.webview.addEventListener("message", event => {
     }
 
     if (data.type === "updateCheckError") {
+        availableUpdateUrl = "";
+        availableChecksumUrl = "";
+
+        if (downloadUpdateButton) {
+            downloadUpdateButton.hidden = true;
+            downloadUpdateButton.disabled = false;
+        }
+
         if (updateStatus) {
             updateStatus.textContent =
                 data.message || "Не удалось проверить обновления.";

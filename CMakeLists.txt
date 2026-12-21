@@ -1,6 +1,15 @@
-﻿cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.20)
 
 project(PC_Cleaner)
+
+file(STRINGS "${CMAKE_SOURCE_DIR}/VERSION" PC_CLEANER_VERSION LIMIT_COUNT 1)
+if(NOT PC_CLEANER_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    message(FATAL_ERROR "VERSION must contain a semantic version such as 1.0.1")
+endif()
+
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -29,6 +38,10 @@ add_executable(PC_Cleaner WIN32
     src/UpdateManager.h
 )
 
+target_compile_definitions(PC_Cleaner PRIVATE
+    PC_CLEANER_VERSION="${PC_CLEANER_VERSION}"
+)
+
 target_include_directories(PC_Cleaner PRIVATE
     "${WEBVIEW2_INCLUDE}"
     "${CMAKE_SOURCE_DIR}/src"
@@ -51,8 +64,29 @@ add_custom_command(TARGET PC_Cleaner POST_BUILD
         "$<TARGET_FILE_DIR:PC_Cleaner>/ui"
 )
 
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated")
+configure_file("${CMAKE_SOURCE_DIR}/cmake/version.js.in" "${CMAKE_BINARY_DIR}/generated/version.js" @ONLY)
+
+add_custom_command(TARGET PC_Cleaner POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_BINARY_DIR}/generated/version.js"
+        "$<TARGET_FILE_DIR:PC_Cleaner>/ui/version.js"
+)
+
 add_custom_command(TARGET PC_Cleaner POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${WEBVIEW2_DLL}"
         "$<TARGET_FILE_DIR:PC_Cleaner>/WebView2Loader.dll"
 )
+
+include(CTest)
+
+if(BUILD_TESTING)
+    add_executable(CleanupSafetyTests
+        tests/CleanupSafetyTests.cpp
+    )
+    target_include_directories(CleanupSafetyTests PRIVATE
+        "${CMAKE_SOURCE_DIR}/src"
+    )
+    add_test(NAME CleanupSafetyTests COMMAND CleanupSafetyTests)
+endif()
