@@ -26,10 +26,9 @@ namespace CleanupSafety
         if (left.empty() || right.empty())
             return false;
 
-        auto leftIt = left.lexically_normal().begin();
         const fs::path normalizedLeft = left.lexically_normal();
         const fs::path normalizedRight = right.lexically_normal();
-        leftIt = normalizedLeft.begin();
+        auto leftIt = normalizedLeft.begin();
         auto rightIt = normalizedRight.begin();
 
         for (; leftIt != normalizedLeft.end() && rightIt != normalizedRight.end(); ++leftIt, ++rightIt)
@@ -128,7 +127,7 @@ namespace CleanupSafety
         fs::path expected = expectedCanonicalPath;
         std::wstring expectedText = expected.native();
         if (expectedText.rfind(L"\\\\?\\UNC\\", 0) == 0)
-            expected = fs::path(L"\\\\") / expectedText.substr(8);
+            expected = fs::path(L"\\\\\\\\") / expectedText.substr(8);
         else if (expectedText.rfind(L"\\\\?\\", 0) == 0)
             expected = fs::path(expectedText.substr(4));
 
