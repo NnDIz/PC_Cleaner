@@ -61,7 +61,7 @@ add_custom_command(TARGET PC_Cleaner POST_BUILD
 )
 
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated")
-configure_file("${CMAKE_SOURCE_DIR}/ui/version.js.in" "${CMAKE_BINARY_DIR}/generated/version.js" @ONLY)
+configure_file("${CMAKE_SOURCE_DIR}/cmake/version.js.in" "${CMAKE_BINARY_DIR}/generated/version.js" @ONLY)
 
 add_custom_command(TARGET PC_Cleaner POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
