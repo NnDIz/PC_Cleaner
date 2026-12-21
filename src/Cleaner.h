@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <atomic>
+#include <mutex>
 
 enum class CleanCategory
 {
@@ -99,7 +100,8 @@ private:
 
     std::vector<CategoryResult> lastResults;
 
+    std::mutex operationMutex;
     std::atomic<bool> scanCancelled{ false };
     std::atomic<bool> scanCompleted{ false };
-std::atomic<bool> cleaningInProgress{ false };
+    std::atomic<bool> cleaningInProgress{ false };
 };
