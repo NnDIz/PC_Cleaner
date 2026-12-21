@@ -20,6 +20,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check JavaScript syntax
+        run: node --check ui/app.js
+
       - name: Remove committed build cache
         shell: pwsh
         run: Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue
