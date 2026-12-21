@@ -204,6 +204,12 @@ namespace
         if (allowedRoot.empty() || !allowedRoot.is_absolute())
             return false;
 
+        const DWORD rootAttributes = GetFileAttributesW(allowedRoot.c_str());
+        if (rootAttributes == INVALID_FILE_ATTRIBUTES ||
+            (rootAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
+            (rootAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+            return false;
+
         std::error_code ec;
         const fs::path canonicalRoot = fs::canonical(allowedRoot, ec);
         if (ec)
