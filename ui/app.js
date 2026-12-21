@@ -912,6 +912,14 @@ window.chrome.webview.addEventListener("message", event => {
     }
 
     if (data.type === "updateCheckError") {
+        availableUpdateUrl = "";
+        availableChecksumUrl = "";
+
+        if (downloadUpdateButton) {
+            downloadUpdateButton.hidden = true;
+            downloadUpdateButton.disabled = false;
+        }
+
         if (updateStatus) {
             updateStatus.textContent =
                 data.message || "Не удалось проверить обновления.";
