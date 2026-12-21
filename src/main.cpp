@@ -1049,15 +1049,27 @@ void HandleWebMessage(
     if (command == "downloadupdate")
     {
         std::regex urlRe("\\\"url\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
-        std::smatch match;
-        if (std::regex_search(msg, match, urlRe))
+        std::regex checksumRe("\\\"checksumUrl\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");
+        std::smatch urlMatch;
+        std::smatch checksumMatch;
+
+        if (std::regex_search(msg, urlMatch, urlRe) &&
+            std::regex_search(msg, checksumMatch, checksumRe))
         {
-            const std::string url = match[1].str();
-            LaunchWorker([url](){
+            const std::string url = urlMatch[1].str();
+            const std::string checksumUrl = checksumMatch[1].str();
+
+            LaunchWorker([url, checksumUrl](){
                 QueueWebMessage(R"({"type":"updateDownloadStarted"})");
-                if (!DownloadAndInstallUpdate(url, g_hWnd))
-                    QueueWebMessage(R"({"type":"updateDownloadError","message":"Не удалось загрузить или установить обновление."})");
+                if (!DownloadAndInstallUpdate(url, checksumUrl, g_hWnd))
+                    QueueWebMessage(R"({"type":"updateDownloadError","message":"Не удалось проверить, загрузить или установить обновление. Текущая версия сохранена."})");
             });
+        }
+        else
+        {
+            QueueWebMessage(
+                R"({"type":"updateDownloadError","message":"Не удалось проверить ссылку и контрольную сумму обновления."})"
+            );
         }
         return;
     }
