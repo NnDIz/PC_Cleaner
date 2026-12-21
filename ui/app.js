@@ -122,6 +122,48 @@ document.querySelectorAll(
 let isScanning = false;
 let isQuickScanning = false;
 
+// One UI-wide lock covers every scan/cleanup mode. The native layer also
+// rejects overlapping operations; this lock prevents confusing user actions.
+let activeOperation = null;
+let savedControlStates = null;
+
+function lockOperation(kind)
+{
+    if (activeOperation)
+        return false;
+
+    activeOperation = kind;
+    savedControlStates = [...document.querySelectorAll("button, input, select, textarea")]
+        .map(control => ({ control, disabled: control.disabled }));
+
+    for (const { control } of savedControlStates)
+        control.disabled = true;
+
+    // A deep scan remains cancellable while every other action is locked.
+    if (kind === "deep-scan")
+    {
+        scanButton.disabled = false;
+        scanButton.textContent = "Отменить";
+    }
+
+    return true;
+}
+
+function unlockOperation()
+{
+    if (!savedControlStates)
+    {
+        activeOperation = null;
+        return;
+    }
+
+    for (const { control, disabled } of savedControlStates)
+        control.disabled = disabled;
+
+    savedControlStates = null;
+    activeOperation = null;
+}
+
 scanButton.addEventListener(
     "click",
     () =>
@@ -142,6 +184,9 @@ scanButton.addEventListener(
 
             return;
         }
+
+        if (!lockOperation("deep-scan"))
+            return;
 
         status.textContent =
             "Сканирование...";
@@ -174,6 +219,7 @@ scanButton.addEventListener(
 
             isScanning = false;
 
+            unlockOperation();
             cleanButton.disabled = false;
 
             return;
@@ -204,6 +250,9 @@ cleanButton.addEventListener(
 
             return;
         }
+
+        if (!lockOperation("deep-clean"))
+            return;
 
         status.textContent =
             "Очистка...";
@@ -343,6 +392,7 @@ function handleScanResult(data)
 
 function handleQuickCleanResult(data)
 {
+    unlockOperation();
     isQuickScanning = false;
     status.textContent = "Безопасная очистка завершена";
 
@@ -381,6 +431,7 @@ function handleQuickCleanResult(data)
 
 function handleCleanResult(data)
 {
+    unlockOperation();
     status.textContent =
         "Очистка завершена";
 
@@ -459,6 +510,7 @@ window.chrome.webview.addEventListener(
 
             case "scanCancelled":
 
+                unlockOperation();
                 status.textContent =
                     "Сканирование отменено";
 
@@ -471,12 +523,16 @@ window.chrome.webview.addEventListener(
 
             case "scanResult":
 
+                unlockOperation();
                 handleScanResult(
                     data
                 );
 
                 break;
+        case "quickScanStarted":
         case "quickScanProgress":
+            if (!activeOperation)
+                lockOperation("quick-scan");
             isQuickScanning = true;
 
             if (quickScanButton)
@@ -517,6 +573,7 @@ window.chrome.webview.addEventListener(
             break;
 
         case "quickScanResult":
+            unlockOperation();
             isQuickScanning = false;
 
             if (quickScanButton)
@@ -545,6 +602,7 @@ window.chrome.webview.addEventListener(
             break;
 
         case "quickScanCancelled":
+            unlockOperation();
             isQuickScanning = false;
 
             if (quickScanButton)
@@ -569,6 +627,8 @@ window.chrome.webview.addEventListener(
 
             case "cleanStarted":
 
+                if (!activeOperation)
+                    lockOperation("deep-clean");
                 status.textContent =
                     "Очистка...";
 
@@ -576,6 +636,8 @@ window.chrome.webview.addEventListener(
 
             case "quickCleanStarted":
 
+                if (!activeOperation)
+                    lockOperation("quick-clean");
                 status.textContent = "Быстрая очистка...";
                 message.textContent = "Удаляем найденные временные файлы и кэш браузеров.";
 
@@ -597,6 +659,7 @@ window.chrome.webview.addEventListener(
 
             case "error":
 
+                unlockOperation();
                 message.textContent =
                     data.message || "Не удалось выполнить операцию.";
 
@@ -706,6 +769,9 @@ if (quickScanButton)
         "click",
         function()
         {
+            if (!lockOperation("quick-scan"))
+                return;
+
             status.textContent =
                 "Быстрая проверка...";
 
@@ -737,6 +803,9 @@ if (quickCleanButton)
         "click",
         function()
         {
+            if (!lockOperation("quick-clean"))
+                return;
+
             status.textContent =
                 "Очистка...";
 
