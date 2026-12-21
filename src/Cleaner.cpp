@@ -63,6 +63,16 @@ namespace
         ) == CSTR_EQUAL;
     }
 
+    bool IsDedicatedTempDirectory(const fs::path& path)
+    {
+        if (path.empty() || !path.is_absolute())
+            return false;
+
+        const fs::path name = path.filename();
+        return SamePathComponent(name, fs::path(L"Temp")) ||
+               SamePathComponent(name, fs::path(L"Tmp"));
+    }
+
     bool IsPathInside(const fs::path& candidate, const fs::path& root)
     {
         auto candidateIt = candidate.begin();
@@ -129,6 +139,8 @@ namespace
         {
         case CleanCategory::UserTemp:
             allowedRoot = GetEnvironmentPath(L"TEMP");
+            if (!IsDedicatedTempDirectory(allowedRoot))
+                return false;
             break;
 
         case CleanCategory::WindowsTemp:
@@ -1469,16 +1481,25 @@ std::vector<CategoryResult> Cleaner::QuickScan(
     const wchar_t* temp = _wgetenv(L"TEMP");
     if (temp && *temp)
     {
-        results.push_back(
-            ScanFolder(
-                CleanCategory::UserTemp,
-                L"Временные файлы пользователя",
-                fs::path(temp),
-                progress,
-                0,
-                18
-            )
-        );
+        const fs::path tempPath(temp);
+        if (IsDedicatedTempDirectory(tempPath))
+        {
+            results.push_back(
+                ScanFolder(
+                    CleanCategory::UserTemp,
+                    L"Временные файлы пользователя",
+                    tempPath,
+                    progress,
+                    0,
+                    18
+                )
+            );
+        }
+        else if (progress)
+        {
+            progress(18, CleanCategory::UserTemp,
+                L"Папка TEMP пропущена: путь не похож на отдельную временную папку");
+        }
     }
 
     if (IsScanCancelled())
