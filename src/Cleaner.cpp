@@ -943,6 +943,12 @@ void Cleaner::ScanFirefox(
 // CANCEL
 // ============================================================
 
+void Cleaner::PrepareScan()
+{
+    scanCancelled.store(false);
+    scanCompleted.store(false);
+}
+
 void Cleaner::CancelScan()
 {
     scanCancelled.store(true);
@@ -966,7 +972,6 @@ std::vector<CategoryResult> Cleaner::Scan(
     if (!operationLock.owns_lock())
         return {};
 
-    scanCancelled.store(false);
     scanCompleted.store(false);
     lastResults.clear();
 
@@ -1470,7 +1475,6 @@ std::vector<CategoryResult> Cleaner::QuickScan(
 
     std::vector<CategoryResult> results;
 
-    scanCancelled.store(false);
     scanCompleted.store(false);
     lastResults.clear();
 
