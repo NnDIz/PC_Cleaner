@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <utility>
 
@@ -119,15 +120,27 @@ namespace
         if (url.rfind(kReleaseAssetPrefix, 0) != 0)
             return false;
 
-        if (url.find("..") != std::string::npos ||
-            url.find('\\') != std::string::npos ||
-            url.find('?') != std::string::npos ||
-            url.find('#') != std::string::npos)
+        const std::string relative = url.substr(sizeof(kReleaseAssetPrefix) - 1);
+        const std::string ending(suffix);
+        const size_t separator = relative.find('/');
+
+        if (separator == std::string::npos ||
+            separator == 0 ||
+            relative.find('/', separator + 1) != std::string::npos ||
+            relative.substr(separator + 1) != ending)
             return false;
 
-        const std::string ending(suffix);
-        return url.size() >= ending.size() &&
-            url.compare(url.size() - ending.size(), ending.size(), ending) == 0;
+        const std::string tag = relative.substr(0, separator);
+        if (tag == "." || tag == "..")
+            return false;
+
+        for (const unsigned char ch : tag)
+        {
+            if (!std::isalnum(ch) && ch != '.' && ch != '_' && ch != '-')
+                return false;
+        }
+
+        return true;
     }
 
     bool FindReleaseAsset(
