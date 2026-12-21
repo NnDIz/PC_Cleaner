@@ -1057,16 +1057,30 @@ std::vector<CategoryResult> Cleaner::Scan(
                 CleanCategory::WindowsTemp
             );
 
-        lastResults.push_back(
-            ScanFolder(
+        const fs::path windowsTemp =
+            GetEnvironmentPath(L"WINDIR") / L"Temp";
+
+        if (IsDedicatedTempDirectory(windowsTemp))
+        {
+            lastResults.push_back(
+                ScanFolder(
+                    CleanCategory::WindowsTemp,
+                    L"Windows Temp",
+                    windowsTemp,
+                    progress,
+                    range.first,
+                    range.second
+                )
+            );
+        }
+        else if (progress)
+        {
+            progress(
+                range.second,
                 CleanCategory::WindowsTemp,
-                L"Windows Temp",
-                L"C:\\Windows\\Temp",
-                progress,
-                range.first,
-                range.second
-            )
-        );
+                L"Папка Windows Temp недоступна"
+            );
+        }
     }
 
     if (IsScanCancelled())
