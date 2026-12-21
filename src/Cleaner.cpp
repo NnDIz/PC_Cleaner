@@ -65,6 +65,7 @@ namespace
 
         fs::path allowedRoot;
         std::vector<std::wstring> requiredCacheNames;
+        bool directCacheLayout = false;
 
         const fs::path local = GetEnvironmentPath(L"LOCALAPPDATA");
         const fs::path roaming = GetEnvironmentPath(L"APPDATA");
@@ -99,11 +100,13 @@ namespace
         case CleanCategory::Opera:
             allowedRoot = roaming / L"Opera Software/Opera Stable";
             requiredCacheNames = { L"Cache", L"Code Cache", L"GPUCache" };
+            directCacheLayout = true;
             break;
 
         case CleanCategory::OperaGX:
             allowedRoot = roaming / L"Opera Software/Opera GX Stable";
             requiredCacheNames = { L"Cache", L"Code Cache", L"GPUCache" };
+            directCacheLayout = true;
             break;
 
         case CleanCategory::Brave:
@@ -150,9 +153,14 @@ namespace
         if (ec || !IsPathInside(canonicalFile, canonicalRoot))
             return false;
 
-        if (!requiredCacheNames.empty() &&
-            !HasApprovedCacheDirectory(canonicalFile, canonicalRoot, requiredCacheNames))
-            return false;
+        if (!requiredCacheNames.empty())
+        {
+            const bool approvedCache = directCacheLayout
+                ? CleanupSafety::HasApprovedDirectCacheDirectory(canonicalFile, canonicalRoot, requiredCacheNames)
+                : HasApprovedCacheDirectory(canonicalFile, canonicalRoot, requiredCacheNames);
+            if (!approvedCache)
+                return false;
+        }
 
         ec.clear();
         if (!fs::is_regular_file(canonicalFile, ec) || ec)
