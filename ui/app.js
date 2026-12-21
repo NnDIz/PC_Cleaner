@@ -168,7 +168,7 @@ scanButton.addEventListener(
                 "Выберите хотя бы одну категорию.";
 
             scanButton.textContent =
-                "Сканировать";
+                "Проверить выбранное";
 
             scanButton.disabled = false;
 
@@ -594,9 +594,20 @@ window.chrome.webview.addEventListener(
             case "error":
 
                 message.textContent =
-                    data.message;
+                    data.message || "Не удалось выполнить операцию.";
 
+                status.textContent = "Операция не выполнена";
+                isQuickScanning = false;
                 resetScanState();
+
+                if (quickScanButton)
+                {
+                    quickScanButton.disabled = false;
+                    quickScanButton.textContent = "Проверить компьютер";
+                }
+
+                if (quickCleanButton)
+                    quickCleanButton.disabled = true;
 
                 break;
             }
