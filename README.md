@@ -63,7 +63,7 @@ A portable ZIP is also published for users who prefer not to install the applica
 
 The application checks GitHub Releases automatically on startup; users can also run a manual check in the **Update Center**. When a newer stable release is available, the app displays the version and release notes and offers **Download and install**.
 
-After the release changes have been merged into `master`, publish a release by running the **Build and publish PC Cleaner** workflow from the `master` branch, or push a matching version tag such as `v1.0.2`. The workflow verifies the root `VERSION`, builds the Windows x64 installer and portable ZIP, and publishes both packages with SHA-256 checksum files. Manual publishing is intentionally blocked from non-`master` branches.
+After the release changes have been merged into `master`, publish a release by running the **Build and publish PC Cleaner** workflow from the `master` branch, or push a matching version tag such as `v1.0.2`. For the initial release bootstrap, create a branch named `release/v<VERSION>` (for example, `release/v1.0.1`); the release workflow validates that exact name and publishes the version. The workflow verifies the root `VERSION`, builds the Windows x64 installer and portable ZIP, and publishes both packages with SHA-256 checksum files. Manual publishing is intentionally blocked from non-`master` branches.
 
 The updater downloads the portable ZIP and its checksum over HTTPS, verifies SHA-256 before installation, extracts into a staging directory, backs up the current installation, replaces the application files and restores the backup if copying or first startup fails. The app restarts after the installer confirms the old process has exited.
 
