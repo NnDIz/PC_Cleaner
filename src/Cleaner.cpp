@@ -30,8 +30,7 @@ namespace
         return
             name == L"Cache" ||
             name == L"Code Cache" ||
-            name == L"GPUCache" ||
-            name == L"Service Worker";
+            name == L"GPUCache";
     }
 
     bool IsSelected(
@@ -1443,7 +1442,6 @@ CleanupResult Cleaner::Clean(
                 SHEmptyRecycleBinW(
                     nullptr,
                     nullptr,
-                    SHERB_NOCONFIRMATION |
                     SHERB_NOPROGRESSUI |
                     SHERB_NOSOUND
                 );
