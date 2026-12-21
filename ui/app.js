@@ -655,52 +655,30 @@ function formatQuickSize(bytes)
 function updateQuickResult(data)
 {
     const summary = summarizeScanResults(data);
-    const totalSize = summary.totalSize;
-    const totalFiles = summary.totalFiles;
+    const totalBytes = summary.totalSize;
+    const fileCount = summary.totalFiles;
 
     if (quickCleanSize)
-    {
-        quickCleanSize.textContent =
-            formatQuickSize(totalSize);
-    }
+        quickCleanSize.textContent = formatQuickSize(totalBytes);
 
     if (quickCleanFiles)
-    {
-        if (totalFiles === 0)
-        {
-            quickCleanFiles.textContent = "Мусор не найден";
-        }
-        else
-        {
-            let word = "файлов";
-
-            if (totalFiles % 10 === 1 && totalFiles % 100 !== 11)
-                word = "файл";
-            else if (
-                totalFiles % 10 >= 2 &&
-                totalFiles % 10 <= 4 &&
-                (totalFiles % 100 < 10 || totalFiles % 100 >= 20)
-            )
-                word = "файла";
-
-            quickCleanFiles.textContent =
-                totalFiles + " " + word + " можно удалить";
-        }
-    }
+        quickCleanFiles.textContent = fileCount > 0
+            ? `${formatFiles(fileCount)} можно безопасно очистить`
+            : "Ничего лишнего не найдено";
 
     if (quickCleanButton)
-        quickCleanButton.disabled = totalFiles === 0;
+        quickCleanButton.disabled = fileCount === 0;
 
-    if (window.totalSize)
-        window.totalSize.textContent = formatQuickSize(totalSize);
-    if (window.totalFiles)
-        window.totalFiles.textContent = totalFiles > 0
-            ? totalFiles + " файлов найдено"
+    if (totalSize)
+        totalSize.textContent = formatQuickSize(totalBytes);
+    if (totalFiles)
+        totalFiles.textContent = fileCount > 0
+            ? `${formatFiles(fileCount)} найдено`
             : "Запустите проверку";
     if (percent)
-        percent.textContent = totalSize > 0 ? "100%" : "0%";
+        percent.textContent = totalBytes > 0 ? "100%" : "0%";
     if (circle)
-        circle.style.background = `conic-gradient(var(--accent) ${totalSize > 0 ? 360 : 0}deg, rgba(255,255,255,.06) 0deg)`;
+        circle.style.background = `conic-gradient(var(--accent) ${totalBytes > 0 ? 360 : 0}deg, rgba(255,255,255,.06) 0deg)`;
 }
 
 if (quickScanButton)
