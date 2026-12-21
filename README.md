@@ -38,6 +38,7 @@ The advanced mode lets the user select individual categories and review category
 - Do not treat all browser profile data as disposable cache.
 - Skip files that are locked or inaccessible.
 - Revalidate each file against the category's approved root immediately before deletion; reject reparse points, directories and paths outside the allowlist.
+- Open each target with `FILE_FLAG_OPEN_REPARSE_POINT`, compare the final path from the open handle with the approved canonical path, and mark the file for deletion through that same handle. This rejects a target swapped between path validation and opening; files that cannot be opened with delete access are skipped.
 - Keep cleanup targets explicit and limited to known locations.
 
 ## Build from source
@@ -70,6 +71,6 @@ Cleanup and scan operations are serialized both at the application level and ins
 
 ## Automated tests and release validation
 
-The Windows CI job runs a focused regression suite for cleanup path rules and compiles the actual installer. The safety suite checks dedicated Temp/Tmp roots, strict root containment, path traversal and sibling-prefix rejection, approved browser cache locations, Firefox cache2, ordinary files, directories, missing paths and symbolic links when Windows policy permits creating them.
+The Windows CI job runs a focused regression suite for cleanup path rules and compiles the actual installer. The safety suite checks dedicated Temp/Tmp roots, strict root containment, path traversal and sibling-prefix rejection, approved browser cache locations, Firefox cache2, ordinary files, directories, missing paths, symbolic links and files locked without delete sharing when Windows policy permits creating them.
 
 Automated CI is not a substitute for testing on a normal Windows 10/11 machine. Before calling a release production-ready, test installation, first launch, cleanup with browsers open and closed, standard-user permissions, locked files, update success, checksum mismatch and rollback on a clean Windows environment.
