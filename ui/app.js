@@ -116,6 +116,7 @@ document.querySelectorAll(
 
 
 let isScanning = false;
+let isQuickScanning = false;
 
 scanButton.addEventListener(
     "click",
@@ -217,14 +218,14 @@ cleanButton.addEventListener(
 );
 
 
-function resetScanState()
+function resetScanState(cleanAvailable = false)
 {
     isScanning = false;
 
     scanButton.disabled = false;
-    scanButton.textContent = "Сканировать";
+    scanButton.textContent = "Проверить выбранное";
 
-    cleanButton.disabled = false;
+    cleanButton.disabled = !cleanAvailable;
 }
 
 function summarizeScanResults(data)
@@ -331,13 +332,21 @@ function handleScanResult(data)
         ? `Найдено ${formatBytes(summary.totalSize)} в ${formatFiles(summary.totalFiles)}.`
         : "Ненужных файлов не найдено.";
 
-    resetScanState();
+    if (quickCleanSize)
+        quickCleanSize.textContent = formatBytes(summary.totalSize);
+    if (quickCleanFiles)
+        quickCleanFiles.textContent = summary.totalFiles > 0
+            ? `${formatFiles(summary.totalFiles)} найдено`
+            : "Ничего лишнего не найдено";
+
+    resetScanState(summary.totalFiles > 0);
 }
 
 
 function handleQuickCleanResult(data)
 {
-    status.textContent = "Быстрая очистка завершена";
+    isQuickScanning = false;
+    status.textContent = "Безопасная очистка завершена";
 
     message.textContent =
         `Освобождено ${formatBytes(data.freed)}. ` +
@@ -358,6 +367,18 @@ function handleQuickCleanResult(data)
 
     if (quickCleanFiles)
         quickCleanFiles.textContent = "Проверка нужна после очистки";
+
+    if (totalSize)
+        totalSize.textContent = formatBytes(data.freed || 0);
+    if (totalFiles)
+        totalFiles.textContent = `${formatFiles(data.deleted || 0)} удалено`;
+    if (percent)
+        percent.textContent = "100%";
+    if (circle)
+        circle.style.background = "conic-gradient(var(--green) 360deg, rgba(255,255,255,.06) 360deg)";
+
+    if (quickScanButton)
+        quickScanButton.disabled = false;
 }
 
 function handleCleanResult(data)
@@ -527,7 +548,7 @@ window.chrome.webview.addEventListener(
 
             if (quickCleanButton)
             {
-                quickCleanButton.disabled = false;
+                quickCleanButton.disabled = true;
             }
 
             status.textContent =
@@ -669,6 +690,17 @@ function updateQuickResult(data)
 
     if (quickCleanButton)
         quickCleanButton.disabled = totalFiles === 0;
+
+    if (window.totalSize)
+        window.totalSize.textContent = formatQuickSize(totalSize);
+    if (window.totalFiles)
+        window.totalFiles.textContent = totalFiles > 0
+            ? totalFiles + " файлов найдено"
+            : "Запустите проверку";
+    if (percent)
+        percent.textContent = totalSize > 0 ? "100%" : "0%";
+    if (circle)
+        circle.style.background = `conic-gradient(var(--accent) ${totalSize > 0 ? 360 : 0}deg, rgba(255,255,255,.06) 0deg)`;
 }
 
 if (quickScanButton)
@@ -723,6 +755,40 @@ if (quickCleanButton)
     );
 }
 
+
+
+
+/* Simple / advanced workspace navigation */
+function setWorkspaceMode(mode)
+{
+    const advanced = mode === "advanced";
+    const overviewPanel = document.getElementById("overviewPanel");
+    const advancedPanel = document.getElementById("advancedPanel");
+    const simpleButton = document.getElementById("simpleModeToggle");
+    const advancedButton = document.getElementById("advancedModeToggle");
+    const pageTitle = document.getElementById("pageTitle");
+    const pageDescription = document.getElementById("pageDescription");
+
+    overviewPanel.hidden = advanced;
+    advancedPanel.hidden = !advanced;
+    simpleButton.classList.toggle("active", !advanced);
+    advancedButton.classList.toggle("active", advanced);
+    simpleButton.toggleAttribute("aria-current", !advanced);
+    advancedButton.toggleAttribute("aria-current", advanced);
+
+    pageTitle.textContent = advanced
+        ? "Глубокая очистка"
+        : "Добро пожаловать в PC Cleaner";
+    pageDescription.textContent = advanced
+        ? "Точный контроль категорий и результатов. Выбирайте только то, назначение чего понимаете."
+        : "Найдём временные файлы и поможем освободить место — без сложных настроек.";
+}
+
+document.getElementById("simpleModeToggle")?.addEventListener("click", () => setWorkspaceMode("simple"));
+document.getElementById("advancedModeToggle")?.addEventListener("click", () => setWorkspaceMode("advanced"));
+document.getElementById("openAdvancedButton")?.addEventListener("click", () => setWorkspaceMode("advanced"));
+
+setWorkspaceMode("simple");
 
 /* GitHub Releases updater */
 const checkUpdatesButton = document.getElementById("checkUpdatesButton");
