@@ -462,6 +462,7 @@ namespace
             << L"    New-Item -ItemType Directory -Force -Path $install | Out-Null\n"
             << L"  }\n"
             << L"  try {\n"
+            << L"    Get-ChildItem -LiteralPath $install -Force | Remove-Item -Recurse -Force\n"
             << L"    Get-ChildItem -LiteralPath $stage -Force | Copy-Item -Destination $install -Recurse -Force\n"
             << L"    if (!(Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath (Join-Path $install 'ui/index.html'))) { throw 'Installed files are incomplete.' }\n"
             << L"    $newProcess = Start-Process -FilePath $exe -WorkingDirectory $install -PassThru\n"
