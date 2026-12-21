@@ -45,6 +45,167 @@ namespace
         ) != categories.end();
     }
 
+    fs::path GetEnvironmentPath(const wchar_t* name)
+    {
+        const wchar_t* value = _wgetenv(name);
+        return (value && *value) ? fs::path(value) : fs::path{};
+    }
+
+    bool SamePathComponent(const fs::path& left, const fs::path& right)
+    {
+        const std::wstring a = left.native();
+        const std::wstring b = right.native();
+
+        return CompareStringOrdinal(
+            a.c_str(), static_cast<int>(a.size()),
+            b.c_str(), static_cast<int>(b.size()),
+            TRUE
+        ) == CSTR_EQUAL;
+    }
+
+    bool IsPathInside(const fs::path& candidate, const fs::path& root)
+    {
+        auto candidateIt = candidate.begin();
+        auto rootIt = root.begin();
+
+        for (; rootIt != root.end(); ++rootIt, ++candidateIt)
+        {
+            if (candidateIt == candidate.end() ||
+                !SamePathComponent(*candidateIt, *rootIt))
+                return false;
+        }
+
+        // A cleanup target must be a child of the approved root, not the root itself.
+        return candidateIt != candidate.end();
+    }
+
+    bool HasApprovedCacheDirectory(
+        const fs::path& candidate,
+        const fs::path& root,
+        const std::vector<std::wstring>& allowedNames)
+    {
+        auto candidateIt = candidate.begin();
+        auto rootIt = root.begin();
+
+        for (; rootIt != root.end(); ++rootIt, ++candidateIt)
+        {
+            if (candidateIt == candidate.end() ||
+                !SamePathComponent(*candidateIt, *rootIt))
+                return false;
+        }
+
+        for (; candidateIt != candidate.end(); ++candidateIt)
+        {
+            for (const auto& allowedName : allowedNames)
+            {
+                if (SamePathComponent(*candidateIt, fs::path(allowedName)))
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    bool IsApprovedCleanupFile(
+        const fs::path& file,
+        CleanCategory category)
+    {
+        if (file.empty())
+            return false;
+
+        const DWORD attributes = GetFileAttributesW(file.c_str());
+        if (attributes == INVALID_FILE_ATTRIBUTES ||
+            (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 ||
+            (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
+            return false;
+
+        fs::path allowedRoot;
+        std::vector<std::wstring> requiredCacheNames;
+
+        const fs::path local = GetEnvironmentPath(L"LOCALAPPDATA");
+        const fs::path roaming = GetEnvironmentPath(L"APPDATA");
+
+        switch (category)
+        {
+        case CleanCategory::UserTemp:
+            allowedRoot = GetEnvironmentPath(L"TEMP");
+            break;
+
+        case CleanCategory::WindowsTemp:
+            allowedRoot = GetEnvironmentPath(L"WINDIR") / L"Temp";
+            break;
+
+        case CleanCategory::Chrome:
+            allowedRoot = local / L"Google/Chrome/User Data";
+            requiredCacheNames = { L"Cache", L"Code Cache", L"GPUCache" };
+            break;
+
+        case CleanCategory::Edge:
+            allowedRoot = local / L"Microsoft/Edge/User Data";
+            requiredCacheNames = { L"Cache", L"Code Cache", L"GPUCache" };
+            break;
+
+        case CleanCategory::Firefox:
+            allowedRoot = local / L"Mozilla/Firefox/Profiles";
+            requiredCacheNames = { L"cache2" };
+            break;
+
+        case CleanCategory::Opera:
+            allowedRoot = roaming / L"Opera Software/Opera Stable";
+            requiredCacheNames = { L"Cache", L"Code Cache", L"GPUCache" };
+            break;
+
+        case CleanCategory::OperaGX:
+            allowedRoot = roaming / L"Opera Software/Opera GX Stable";
+            requiredCacheNames = { L"Cache", L"Code Cache", L"GPUCache" };
+            break;
+
+        case CleanCategory::Brave:
+            allowedRoot = local / L"BraveSoftware/Brave-Browser/User Data";
+            requiredCacheNames = { L"Cache", L"Code Cache", L"GPUCache" };
+            break;
+
+        case CleanCategory::Vivaldi:
+            allowedRoot = local / L"Vivaldi/User Data";
+            requiredCacheNames = { L"Cache", L"Code Cache", L"GPUCache" };
+            break;
+
+        case CleanCategory::Yandex:
+            allowedRoot = local / L"Yandex/YandexBrowser/User Data";
+            requiredCacheNames = { L"Cache", L"Code Cache", L"GPUCache" };
+            break;
+
+        case CleanCategory::Arc:
+            allowedRoot = local / L"Arc/User Data";
+            requiredCacheNames = { L"Cache", L"Code Cache", L"GPUCache" };
+            break;
+
+        case CleanCategory::RecycleBin:
+        default:
+            return false;
+        }
+
+        if (allowedRoot.empty())
+            return false;
+
+        std::error_code ec;
+        const fs::path canonicalRoot = fs::canonical(allowedRoot, ec);
+        if (ec)
+            return false;
+
+        ec.clear();
+        const fs::path canonicalFile = fs::canonical(file, ec);
+        if (ec || !IsPathInside(canonicalFile, canonicalRoot))
+            return false;
+
+        if (!requiredCacheNames.empty() &&
+            !HasApprovedCacheDirectory(canonicalFile, canonicalRoot, requiredCacheNames))
+            return false;
+
+        ec.clear();
+        return fs::is_regular_file(canonicalFile, ec) && !ec;
+    }
+
     std::uint64_t CountFiles(
         const fs::path& folder,
         const std::function<bool()>& isCancelled)
@@ -1529,7 +1690,7 @@ CleanupResult Cleaner::Clean(
 
             for (const auto& file : item.filesToDelete)
             {
-                if (file.empty())
+                if (!IsApprovedCleanupFile(file, category))
                 {
                     result.skipped++;
                     continue;
