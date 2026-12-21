@@ -157,6 +157,8 @@ button:disabled { opacity: .38; cursor: not-allowed; transform: none !important;
 .orbit-one { width: 360px; height: 360px; right: 28px; top: -15px; }
 .orbit-two { width: 470px; height: 470px; right: -25px; top: -70px; }
 .orbit-dot { position: absolute; top: 27px; right: 47px; width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 18px rgba(102,217,232,.8); }
+.safe-note { display: flex; align-items: flex-start; gap: 8px; margin: 11px 2px 0; color: #78889e; font-size: 9px; line-height: 1.55; }
+.safe-note span { width: 14px; height: 14px; display: grid; place-items: center; flex: 0 0 14px; border: 1px solid rgba(102,180,232,.25); border-radius: 50%; color: #8bc7e8; font-size: 8px; font-weight: 800; }
 .benefits-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 11px; margin-top: 15px; }
 .benefit-card { position: relative; display: flex; align-items: flex-start; gap: 11px; min-height: 87px; padding: 15px 13px; border: 1px solid var(--border); border-radius: 13px; background: rgba(18,25,40,.68); }
 .benefit-icon { width: 32px; height: 32px; flex: 0 0 32px; display: grid; place-items: center; border-radius: 10px; font-size: 15px; }
