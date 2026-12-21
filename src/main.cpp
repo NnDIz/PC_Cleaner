@@ -13,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <functional>
+#include <exception>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -35,7 +36,14 @@ Cleaner g_quickCleaner;
 std::atomic<bool> g_closing{ false };
 std::atomic<bool> g_operationInProgress{ false };
 std::mutex g_workersMutex;
-std::vector<std::thread> g_workers;
+
+struct ManagedWorker
+{
+    std::thread thread;
+    std::shared_ptr<std::atomic<bool>> done;
+};
+
+std::vector<ManagedWorker> g_workers;
 
 constexpr UINT WM_APP_WEB_MESSAGE =
     WM_APP + 1;
@@ -315,27 +323,59 @@ void LaunchWorker(std::function<void()> task)
 {
     std::lock_guard<std::mutex> lock(g_workersMutex);
 
-    g_workers.emplace_back(
-        [task = std::move(task)]() mutable
+    // Reap completed workers so repeated scans and update checks do not
+    // accumulate joinable thread objects for the whole application session.
+    for (auto it = g_workers.begin(); it != g_workers.end();)
+    {
+        if (it->done && it->done->load())
         {
-            try
-            {
-                task();
-            }
-            catch (const std::exception&)
-            {
-                QueueWebMessage(
-                    R"({"type":"error","message":"Внутренняя ошибка фоновой операции."})"
-                );
-            }
-            catch (...)
-            {
-                QueueWebMessage(
-                    R"({"type":"error","message":"Неизвестная ошибка фоновой операции."})"
-                );
-            }
+            if (it->thread.joinable())
+                it->thread.join();
+
+            it = g_workers.erase(it);
         }
-    );
+        else
+        {
+            ++it;
+        }
+    }
+
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    g_workers.emplace_back();
+    auto& worker = g_workers.back();
+    worker.done = done;
+
+    try
+    {
+        worker.thread = std::thread(
+            [task = std::move(task), done]() mutable
+            {
+                try
+                {
+                    task();
+                }
+                catch (const std::exception&)
+                {
+                    QueueWebMessage(
+                        R"({"type":"error","message":"Внутренняя ошибка фоновой операции."})"
+                    );
+                }
+                catch (...)
+                {
+                    QueueWebMessage(
+                        R"({"type":"error","message":"Неизвестная ошибка фоновой операции."})"
+                    );
+                }
+
+                done->store(true);
+            }
+        );
+    }
+    catch (...)
+    {
+        g_workers.pop_back();
+        throw;
+    }
 }
 
 bool LaunchOperation(std::function<void()> task)
@@ -1259,7 +1299,7 @@ LRESULT CALLBACK WindowProc(
 
         // Stop accepting work, then wait for every worker before process teardown.
         {
-            std::vector<std::thread> workers;
+            std::vector<ManagedWorker> workers;
             {
                 std::lock_guard<std::mutex> lock(g_workersMutex);
                 workers.swap(g_workers);
@@ -1267,8 +1307,8 @@ LRESULT CALLBACK WindowProc(
 
             for (auto& worker : workers)
             {
-                if (worker.joinable())
-                    worker.join();
+                if (worker.thread.joinable())
+                    worker.thread.join();
             }
         }
 
