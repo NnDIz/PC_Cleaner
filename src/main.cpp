@@ -14,6 +14,7 @@
 #include <mutex>
 #include <functional>
 #include <exception>
+#include <utility>
 #include <sstream>
 #include <string>
 #include <thread>
