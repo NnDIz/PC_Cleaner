@@ -1,490 +1,157 @@
 <!DOCTYPE html>
 <html lang="ru">
-
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
+    <meta name="color-scheme" content="dark">
     <title>PC Cleaner</title>
-
     <link rel="stylesheet" href="style.css">
 </head>
-
 <body>
-
 <div class="app">
-
     <aside class="sidebar">
-
         <div class="brand">
-            <div class="brand-icon">✦</div>
-
-            <div>
+            <div class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 32 32"><path d="M16 3.5 19.2 12.8 28.5 16l-9.3 3.2L16 28.5l-3.2-9.3L3.5 16l9.3-3.2L16 3.5Z"/><path d="m22.5 4 .9 2.6L26 7.5l-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9.9-2.6Z"/></svg>
+            </div>
+            <div class="brand-copy">
                 <div class="brand-title">PC Cleaner</div>
-                <div class="brand-subtitle">SYSTEM UTILITY <span class="brand-version">v1.0.1</span></div>
+                <div class="brand-subtitle">WINDOWS UTILITY <span class="brand-version">1.0.1</span></div>
             </div>
         </div>
 
-        <nav>
-            <button class="nav-item active">
-                <span>⌂</span>
-                Очистка
+        <div class="sidebar-caption">РАБОЧЕЕ ПРОСТРАНСТВО</div>
+        <nav class="side-nav" aria-label="Основная навигация">
+            <button class="nav-item active" id="simpleModeToggle" type="button" aria-current="page">
+                <span class="nav-icon">⌂</span><span>Обзор</span>
             </button>
-
-            <button class="nav-item">
-                <span>◷</span>
-                История
-            </button>
-
-            <button class="nav-item">
-                <span>⚙</span>
-                Настройки
+            <button class="nav-item" id="advancedModeToggle" type="button">
+                <span class="nav-icon">⌘</span><span>Глубокая очистка</span>
+                <span class="nav-tag">PRO</span>
             </button>
         </nav>
 
-        <div class="system-card">
-            <div class="status-dot"></div>
-
+        <div class="sidebar-spacer"></div>
+        <div class="sidebar-tip">
+            <div class="tip-icon">✓</div>
             <div>
-                <div class="system-title">
-                    Система готова
-                </div>
-
-                <div class="system-text">
-                    Windows
-                </div>
+                <strong>Безопасность прежде всего</strong>
+                <p>Личные файлы и важные данные не затрагиваются.</p>
             </div>
         </div>
-
+        <div class="system-card">
+            <span class="status-dot"></span>
+            <div><strong>Система готова</strong><small>Windows · x64</small></div>
+        </div>
     </aside>
 
-
     <main class="main">
-        <section class="quick-clean-hero">
-
-            <div class="quick-clean-content">
-
-                <div class="quick-clean-badge">
-                    БЫСТРАЯ ОЧИСТКА
-                </div>
-
-                <h1 class="quick-clean-title">
-                    Наведём порядок на компьютере
-                </h1>
-
-                <p class="quick-clean-description">
-                    Не нужно искать папки и разбираться в настройках.
-                    PC Cleaner сам проверит безопасные места
-                    и найдёт ненужные файлы.
-                </p>
-
-                <div class="quick-clean-result">
-
-                    <div
-                        id="quickCleanSize"
-                        class="quick-clean-size"
-                    >
-                        0 B
-                    </div>
-
-                    <div
-                        id="quickCleanFiles"
-                        class="quick-clean-files"
-                    >
-                        Готов к проверке
-                    </div>
-
-                </div>
-
-                <div class="quick-clean-actions">
-
-                    <button
-                        id="quickScanButton"
-                        class="quick-clean-primary"
-                    >
-                        <span>⌕</span>
-                        Проверить компьютер
-                    </button>
-
-                    <button
-                        id="quickCleanButton"
-                        class="quick-clean-secondary"
-                        disabled
-                    >
-                        Очистить
-                    </button>
-
-                </div>
-
-            </div>
-
-            <div class="quick-clean-visual">
-
-                <div class="quick-clean-ring">
-
-                    <div class="quick-clean-ring-inner">
-
-                        <span>PC</span>
-
-                        <small>
-                            CLEANER
-                        </small>
-
-                    </div>
-
-                </div>
-
-            </div>
-
-        </section>
-
-
         <header class="topbar">
-
             <div>
-                <div class="eyebrow">
-                    SYSTEM CLEANUP
-                </div>
-
-                <h1>
-                    Очистим компьютер
-                </h1>
-
-                <p>
-                    Найдём ненужные файлы и освободим место.
-                </p>
+                <div class="eyebrow">ВАШ КОМПЬЮТЕР, В ПОРЯДКЕ</div>
+                <h1 id="pageTitle">Добро пожаловать в PC Cleaner</h1>
+                <p id="pageDescription">Найдём временные файлы и поможем освободить место — без сложных настроек.</p>
             </div>
-
-            <div
-                class="scan-status"
-                id="status"
-            >
-                Готов к сканированию
-            </div>
-
+            <div class="scan-status" id="status"><span class="status-indicator"></span>Готов к проверке</div>
         </header>
 
-
-        <section class="hero">
-
-            <div>
-                <div class="hero-label">
-                    Можно освободить
-                </div>
-
-                <div
-                    class="hero-size"
-                    id="totalSize"
-                >
-                    0 B
-                </div>
-
-                <div
-                    class="hero-files"
-                    id="totalFiles"
-                >
-                    0 файлов
-                </div>
+        <section class="summary-strip" aria-label="Результаты проверки">
+            <div class="summary-main">
+                <div class="summary-icon">⌁</div>
+                <div><span class="summary-label">Найдено для очистки</span><strong id="totalSize">—</strong><small id="totalFiles">Запустите проверку</small></div>
             </div>
+            <div class="summary-progress">
+                <div class="progress-ring hero-circle"><div class="circle-inner"><strong id="percent">0%</strong><span>проверено</span></div></div>
+            </div>
+        </section>
 
-            <div class="hero-circle">
-
-                <div class="circle-inner">
-
-                    <div id="percent">
-                        0%
+        <section id="overviewPanel" class="mode-panel">
+            <section class="quick-clean-hero">
+                <div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div>
+                <div class="quick-clean-content">
+                    <div class="quick-clean-badge"><span class="badge-pulse"></span>УМНАЯ БЕЗОПАСНАЯ ОЧИСТКА</div>
+                    <h2 class="quick-clean-title">Больше свободного места.<br><span>Меньше лишнего.</span></h2>
+                    <p class="quick-clean-description">PC Cleaner проверит временные папки Windows и безопасные категории кэша. Вы увидите результат до удаления.</p>
+                    <div class="quick-clean-result">
+                        <div class="quick-clean-size" id="quickCleanSize">—</div>
+                        <div class="quick-clean-files" id="quickCleanFiles">Готов к первой проверке</div>
                     </div>
-
-                    <span>
-                        найдено
-                    </span>
-
+                    <div class="quick-clean-actions">
+                        <button id="quickScanButton" class="primary-button" type="button"><span class="button-icon">⌕</span>Проверить компьютер</button>
+                        <button id="quickCleanButton" class="secondary-button" type="button" disabled><span class="button-icon">✦</span>Очистить безопасное</button>
+                    </div>
+                    <div class="hero-footnote"><span>✓</span> Ничего не удаляется без вашего действия</div>
                 </div>
+                <div class="quick-clean-visual" aria-hidden="true">
+                    <div class="visual-glow"></div>
+                    <div class="quick-clean-ring"><div class="quick-clean-ring-inner"><div class="visual-spark">✦</div><strong>PC</strong><small>CLEANER</small></div></div>
+                    <div class="orbit-dot"></div>
+                </div>
+            </section>
 
+            <section class="benefits-grid">
+                <article class="benefit-card"><div class="benefit-icon icon-violet">⌁</div><div><strong>Временные файлы</strong><p>Временные данные пользователя и Windows.</p></div><span class="benefit-check">✓</span></article>
+                <article class="benefit-card"><div class="benefit-icon icon-blue">◫</div><div><strong>Кэш браузеров</strong><p>Повторно загружаемые данные поддерживаемых браузеров.</p></div><span class="benefit-check">✓</span></article>
+                <article class="benefit-card"><div class="benefit-icon icon-green">◇</div><div><strong>Контроль перед очисткой</strong><p>Сначала проверка и расчёт, затем ваше подтверждение.</p></div><span class="benefit-check">✓</span></article>
+            </section>
+
+            <div class="mode-switch-card">
+                <div class="mode-switch-copy"><span class="mode-switch-kicker">НУЖНО БОЛЬШЕ КОНТРОЛЯ?</span><strong>Глубокая очистка</strong><p>Выбирайте категории вручную и изучайте результаты подробнее.</p></div>
+                <button class="text-button" type="button" id="openAdvancedButton">Открыть инструменты <span>→</span></button>
             </div>
-
         </section>
 
-
-        <section class="section-header">
-
-            <div>
-                <h2>
-                    Что очистить
-                </h2>
-
-                <p>
-                    Можно выбрать отдельные категории.
-                </p>
+        <section id="advancedPanel" class="mode-panel" hidden>
+            <div class="advanced-intro">
+                <div><div class="eyebrow">РУЧНОЙ КОНТРОЛЬ</div><h2>Глубокая очистка</h2><p>Выберите, какие категории проверить. Если не уверены в назначении пункта, оставьте его выключенным.</p></div>
+                <div class="advanced-label">РАСШИРЕННЫЙ РЕЖИМ</div>
             </div>
+            <div class="safety-notice"><span>ⓘ</span><p><strong>Важно:</strong> очистка кэша может привести к повторной загрузке данных сайтами. Пароли, cookies, история, загрузки и документы не входят в выбранные категории.</p></div>
 
-            <div
-                class="selected-count"
-                id="selectedCount"
-            >
-                0 выбрано
+            <div class="section-header"><div><h3>Категории очистки</h3><p>Отметьте только то, что хотите проверить.</p></div><div class="selected-count" id="selectedCount">0 выбрано</div></div>
+            <section class="categories">
+                <label class="category"><input type="checkbox" value="0"><span class="category-icon">⌁</span><span class="category-info"><strong>Временные файлы пользователя</strong><small>Временные данные текущей учётной записи</small></span><span class="category-size" data-category="0">—</span></label>
+                <label class="category"><input type="checkbox" value="1"><span class="category-icon">▦</span><span class="category-info"><strong>Временные файлы Windows</strong><small>Системная временная папка</small></span><span class="category-size" data-category="1">—</span></label>
+                <label class="category"><input type="checkbox" value="2"><span class="category-icon">C</span><span class="category-info"><strong>Google Chrome</strong><small>Кэш браузера</small></span><span class="category-size" data-category="2">—</span></label>
+                <label class="category"><input type="checkbox" value="3"><span class="category-icon">E</span><span class="category-info"><strong>Microsoft Edge</strong><small>Кэш браузера</small></span><span class="category-size" data-category="3">—</span></label>
+                <label class="category"><input type="checkbox" value="4"><span class="category-icon">F</span><span class="category-info"><strong>Mozilla Firefox</strong><small>Кэш браузера</small></span><span class="category-size" data-category="4">—</span></label>
+                <label class="category"><input type="checkbox" value="5"><span class="category-icon">O</span><span class="category-info"><strong>Opera</strong><small>Кэш браузера</small></span><span class="category-size" data-category="5">—</span></label>
+                <label class="category"><input type="checkbox" value="6"><span class="category-icon">GX</span><span class="category-info"><strong>Opera GX</strong><small>Кэш браузера</small></span><span class="category-size" data-category="6">—</span></label>
+                <label class="category"><input type="checkbox" value="7"><span class="category-icon">B</span><span class="category-info"><strong>Brave</strong><small>Кэш браузера</small></span><span class="category-size" data-category="7">—</span></label>
+                <label class="category"><input type="checkbox" value="8"><span class="category-icon">V</span><span class="category-info"><strong>Vivaldi</strong><small>Кэш браузера</small></span><span class="category-size" data-category="8">—</span></label>
+                <label class="category"><input type="checkbox" value="9"><span class="category-icon">Я</span><span class="category-info"><strong>Яндекс Браузер</strong><small>Кэш браузера</small></span><span class="category-size" data-category="9">—</span></label>
+                <label class="category"><input type="checkbox" value="10"><span class="category-icon">A</span><span class="category-info"><strong>Arc</strong><small>Кэш браузера</small></span><span class="category-size" data-category="10">—</span></label>
+                <label class="category"><input type="checkbox" value="11"><span class="category-icon">♻</span><span class="category-info"><strong>Корзина</strong><small>Удалённые файлы — можно восстановить только до очистки</small></span><span class="category-size" data-category="11">—</span></label>
+            </section>
+            <div class="advanced-actions">
+                <button class="secondary-button" id="scanButton" type="button"><span class="button-icon">⌕</span>Проверить выбранное</button>
+                <button class="primary-button" id="cleanButton" type="button" disabled><span class="button-icon">✦</span>Очистить выбранное</button>
             </div>
-
         </section>
 
-
-        <section class="categories">
-
-            <label class="category">
-                <input type="checkbox" value="0">
-
-                <div class="category-icon">⌁</div>
-
-                <div class="category-info">
-                    <strong>Временные файлы</strong>
-                    <span>Temp текущего пользователя</span>
-                </div>
-
-                <div class="category-size" data-category="0">
-                    0 B
-                </div>
-            </label>
-
-
-            <label class="category">
-                <input type="checkbox" value="1">
-
-                <div class="category-icon">◈</div>
-
-                <div class="category-info">
-                    <strong>Windows Temp</strong>
-                    <span>Системные временные файлы</span>
-                </div>
-
-                <div class="category-size" data-category="1">
-                    0 B
-                </div>
-            </label>
-
-
-            <label class="category">
-                <input type="checkbox" value="2">
-
-                <div class="category-icon">🌐</div>
-
-                <div class="category-info">
-                    <strong>Google Chrome</strong>
-                    <span>Кэш браузера</span>
-                </div>
-
-                <div class="category-size" data-category="2">
-                    0 B
-                </div>
-            </label>
-
-
-            <label class="category">
-                <input type="checkbox" value="3">
-
-                <div class="category-icon">🌐</div>
-
-                <div class="category-info">
-                    <strong>Microsoft Edge</strong>
-                    <span>Кэш браузера</span>
-                </div>
-
-                <div class="category-size" data-category="3">
-                    0 B
-                </div>
-            </label>
-
-
-            <label class="category">
-                <input type="checkbox" value="4">
-
-                <div class="category-icon">🦊</div>
-
-                <div class="category-info">
-                    <strong>Mozilla Firefox</strong>
-                    <span>Кэш браузера</span>
-                </div>
-
-                <div class="category-size" data-category="4">
-                    0 B
-                </div>
-            </label>
-
-
-            <label class="category">
-                <input type="checkbox" value="5">
-
-                <div class="category-icon">O</div>
-
-                <div class="category-info">
-                    <strong>Opera</strong>
-                    <span>Кэш браузера</span>
-                </div>
-
-                <div class="category-size" data-category="5">
-                    0 B
-                </div>
-            </label>
-
-
-            <label class="category">
-                <input type="checkbox" value="6">
-
-                <div class="category-icon">GX</div>
-
-                <div class="category-info">
-                    <strong>Opera GX</strong>
-                    <span>Кэш браузера</span>
-                </div>
-
-                <div class="category-size" data-category="6">
-                    0 B
-                </div>
-            </label>
-
-
-            <label class="category">
-                <input type="checkbox" value="7">
-
-                <div class="category-icon">B</div>
-
-                <div class="category-info">
-                    <strong>Brave</strong>
-                    <span>Кэш браузера</span>
-                </div>
-
-                <div class="category-size" data-category="7">
-                    0 B
-                </div>
-            </label>
-
-
-            <label class="category">
-                <input type="checkbox" value="8">
-
-                <div class="category-icon">V</div>
-
-                <div class="category-info">
-                    <strong>Vivaldi</strong>
-                    <span>Кэш браузера</span>
-                </div>
-
-                <div class="category-size" data-category="8">
-                    0 B
-                </div>
-            </label>
-
-
-            <label class="category">
-                <input type="checkbox" value="9">
-
-                <div class="category-icon">Я</div>
-
-                <div class="category-info">
-                    <strong>Яндекс Браузер</strong>
-                    <span>Кэш браузера</span>
-                </div>
-
-                <div class="category-size" data-category="9">
-                    0 B
-                </div>
-            </label>
-
-
-            <label class="category">
-                <input type="checkbox" value="10">
-
-                <div class="category-icon">A</div>
-
-                <div class="category-info">
-                    <strong>Arc</strong>
-                    <span>Кэш браузера</span>
-                </div>
-
-                <div class="category-size" data-category="10">
-                    0 B
-                </div>
-            </label>
-
-
-            <label class="category">
-                <input type="checkbox" value="11">
-
-                <div class="category-icon">♻</div>
-
-                <div class="category-info">
-                    <strong>Корзина</strong>
-                    <span>Удалённые файлы</span>
-                </div>
-
-                <div class="category-size" data-category="11">
-                    0 B
-                </div>
-            </label>
-
-        </section>
-
-
-        <section class="actions">
-
-            <button
-                class="button scan-button"
-                id="scanButton"
-            >
-                <span>⌕</span>
-                Сканировать
-            </button>
-
-            <button
-                class="button clean-button"
-                id="cleanButton"
-            >
-                <span>✦</span>
-                Очистить выбранное
-            </button>
-
-        </section>
-
-
-        <div
-            class="message"
-            id="message"
-        >
-            Готово к работе.
-        </div>
+        <div class="message" id="message" role="status" aria-live="polite">Готово к работе.</div>
 
         <section class="update-card" aria-labelledby="updateTitle">
             <div class="update-card-heading">
                 <div class="update-symbol" aria-hidden="true">↻</div>
                 <div class="update-copy">
-                    <div class="update-meta">
-                        <span class="update-eyebrow">PC CLEANER</span>
-                        <span class="update-version">VERSION 1.0.1</span>
-                    </div>
+                    <div class="update-meta"><span class="update-eyebrow">PC CLEANER</span><span class="update-version">VERSION 1.0.1</span></div>
                     <h2 id="updateTitle">Центр обновлений</h2>
                     <p id="updateStatus" aria-live="polite">Текущая версия: 1.0.1</p>
                 </div>
-                <div class="update-state" id="updateState" data-state="current">
-                    <span class="update-state-dot"></span>
-                    <span id="updateStateLabel">Последняя версия</span>
-                </div>
+                <div class="update-state" id="updateState" data-state="current"><span class="update-state-dot"></span><span id="updateStateLabel">Последняя версия</span></div>
             </div>
             <div class="update-card-bottom">
                 <p id="updateNotes" class="update-notes">Проверка выполняется напрямую через GitHub Releases. Новые версии можно установить в один клик.</p>
                 <div class="update-actions">
-                    <button class="button clean-button" id="checkUpdatesButton">Проверить обновления</button>
-                    <button class="button scan-button" id="downloadUpdateButton" hidden>Скачать и установить</button>
+                    <button class="button clean-button" id="checkUpdatesButton" type="button">Проверить обновления</button>
+                    <button class="button scan-button" id="downloadUpdateButton" type="button" hidden>Скачать и установить</button>
                 </div>
             </div>
         </section>
-
+        <footer class="app-footer"><span>PC Cleaner</span><span>Очистка Windows без лишнего риска</span></footer>
     </main>
-
-
-
-
 </div>
-
 <script src="app.js"></script>
-
 </body>
 </html>
