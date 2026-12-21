@@ -329,6 +329,31 @@ function handleScanResult(data)
 }
 
 
+function handleQuickCleanResult(data)
+{
+    status.textContent = "Быстрая очистка завершена";
+
+    message.textContent =
+        `Освобождено ${formatBytes(data.freed)}. ` +
+        `Удалено: ${formatFiles(data.deleted)}. ` +
+        `Пропущено: ${formatFiles(data.skipped)}. Запустите проверку повторно для обновления результатов.`;
+
+    if (quickScanButton)
+    {
+        quickScanButton.disabled = false;
+        quickScanButton.textContent = "Проверить компьютер";
+    }
+
+    if (quickCleanButton)
+        quickCleanButton.disabled = true;
+
+    if (quickCleanSize)
+        quickCleanSize.textContent = "0 B";
+
+    if (quickCleanFiles)
+        quickCleanFiles.textContent = "Проверка нужна после очистки";
+}
+
 function handleCleanResult(data)
 {
     status.textContent =
@@ -476,9 +501,10 @@ window.chrome.webview.addEventListener(
             status.textContent =
                 "Быстрая проверка завершена";
 
+            const quickSummary = summarizeScanResults(data);
             message.textContent =
-                data.totalSize > 0
-                    ? `Найдено ${formatBytes(data.totalSize)} в ${formatFiles(data.totalFiles)}.`
+                quickSummary.totalSize > 0
+                    ? `Найдено ${formatBytes(quickSummary.totalSize)} в ${formatFiles(quickSummary.totalFiles)}.`
                     : "Мусор не найден.";
 
             break;
@@ -510,6 +536,19 @@ window.chrome.webview.addEventListener(
 
                 status.textContent =
                     "Очистка...";
+
+                break;
+
+            case "quickCleanStarted":
+
+                status.textContent = "Быстрая очистка...";
+                message.textContent = "Удаляем найденные временные файлы и кэш браузеров.";
+
+                break;
+
+            case "quickCleanResult":
+
+                handleQuickCleanResult(data);
 
                 break;
 
