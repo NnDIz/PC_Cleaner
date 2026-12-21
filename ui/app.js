@@ -60,16 +60,22 @@ function formatBytes(bytes)
 
 function formatFiles(count)
 {
-    if (count === 1)
-        return "1 файл";
+    const value = Math.max(0, Math.floor(Number(count) || 0));
+    const lastDigit = value % 10;
+    const lastTwoDigits = value % 100;
 
-    if (
-        count >= 2 &&
-        count <= 4
+    let word = "файлов";
+
+    if (lastDigit === 1 && lastTwoDigits !== 11)
+        word = "файл";
+    else if (
+        lastDigit >= 2 &&
+        lastDigit <= 4 &&
+        (lastTwoDigits < 12 || lastTwoDigits > 14)
     )
-        return `${count} файла`;
+        word = "файла";
 
-    return `${count} файлов`;
+    return `${value} ${word}`;
 }
 
 
@@ -202,12 +208,6 @@ cleanButton.addEventListener(
 
         scanButton.disabled = true;
         cleanButton.disabled = true;
-
-        if (selected.includes("11") &&
-            !window.confirm("Корзина будет очищена без возможности восстановления. Продолжить?"))
-        {
-            return;
-        }
 
         window.chrome.webview.postMessage(
             "clean:" +
