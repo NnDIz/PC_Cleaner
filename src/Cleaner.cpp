@@ -57,7 +57,8 @@ namespace
 
     bool IsApprovedCleanupFile(
         const fs::path& file,
-        CleanCategory category)
+        CleanCategory category,
+        fs::path* canonicalTarget = nullptr)
     {
         if (!CleanupSafety::IsRegularNonReparseFile(file))
             return false;
@@ -154,7 +155,12 @@ namespace
             return false;
 
         ec.clear();
-        return fs::is_regular_file(canonicalFile, ec) && !ec;
+        if (!fs::is_regular_file(canonicalFile, ec) || ec)
+            return false;
+
+        if (canonicalTarget)
+            *canonicalTarget = canonicalFile;
+        return true;
     }
 
     std::uint64_t CountFiles(
@@ -1665,23 +1671,18 @@ CleanupResult Cleaner::Clean(
 
             for (const auto& file : item.filesToDelete)
             {
-                if (!IsApprovedCleanupFile(file, category))
+                fs::path canonicalTarget;
+                if (!IsApprovedCleanupFile(file, category, &canonicalTarget))
                 {
                     result.skipped++;
                     continue;
                 }
 
-                std::error_code ec;
-
-                const auto size =
-                    GetFileSize(file);
-
-                const bool removed =
-                    fs::remove(file, ec);
-
-                if (removed && !ec)
+                std::uintmax_t deletedSize = 0;
+                if (CleanupSafety::DeleteRegularFileIfUnchanged(
+                        file, canonicalTarget, deletedSize))
                 {
-                    result.freed += size;
+                    result.freed += deletedSize;
                     result.deleted++;
                 }
                 else
