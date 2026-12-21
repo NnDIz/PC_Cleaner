@@ -185,7 +185,7 @@ namespace
             return false;
         }
 
-        if (allowedRoot.empty())
+        if (allowedRoot.empty() || !allowedRoot.is_absolute())
             return false;
 
         std::error_code ec;
