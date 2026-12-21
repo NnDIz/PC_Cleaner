@@ -203,6 +203,12 @@ cleanButton.addEventListener(
         scanButton.disabled = true;
         cleanButton.disabled = true;
 
+        if (selected.includes("11") &&
+            !window.confirm("Корзина будет очищена без возможности восстановления. Продолжить?"))
+        {
+            return;
+        }
+
         window.chrome.webview.postMessage(
             "clean:" +
             selected.join(",")
