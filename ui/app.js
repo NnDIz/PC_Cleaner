@@ -796,6 +796,7 @@ const updateState = document.getElementById("updateState");
 const updateStateLabel = document.getElementById("updateStateLabel");
 
 let availableUpdateUrl = "";
+let availableChecksumUrl = "";
 
 function setUpdateState(state, label) {
     if (updateState) {
@@ -846,7 +847,8 @@ downloadUpdateButton?.addEventListener("click", () => {
     window.chrome.webview.postMessage(
         JSON.stringify({
             type: "downloadUpdate",
-            url: availableUpdateUrl
+            url: availableUpdateUrl,
+            checksumUrl: availableChecksumUrl
         })
     );
 });
@@ -872,6 +874,7 @@ window.chrome.webview.addEventListener("message", event => {
 
     if (data.type === "updateUpToDate") {
         availableUpdateUrl = "";
+        availableChecksumUrl = "";
 
         if (updateStatus) {
             updateStatus.textContent =
@@ -888,6 +891,7 @@ window.chrome.webview.addEventListener("message", event => {
 
     if (data.type === "updateAvailable") {
         availableUpdateUrl = data.url || "";
+        availableChecksumUrl = data.checksumUrl || "";
 
         if (updateStatus) {
             updateStatus.textContent =
@@ -900,7 +904,7 @@ window.chrome.webview.addEventListener("message", event => {
         }
 
         if (downloadUpdateButton) {
-            downloadUpdateButton.hidden = !availableUpdateUrl;
+            downloadUpdateButton.hidden = !availableUpdateUrl || !availableChecksumUrl;
             downloadUpdateButton.disabled = false;
         }
 
