@@ -425,9 +425,7 @@ namespace
         const fs::path& executable,
         DWORD processId)
     {
-        std::wofstream output(script, std::ios::binary | std::ios::trunc);
-        if (!output)
-            return false;
+        std::wostringstream scriptText;
 
         const auto qZip = PowerShellQuote(zip);
         const auto qChecksum = PowerShellQuote(checksum);
@@ -435,7 +433,7 @@ namespace
         const auto qInstall = PowerShellQuote(installDirectory);
         const auto qExecutable = PowerShellQuote(executable);
 
-        output
+        scriptText
             << L"$ErrorActionPreference = 'Stop'\n"
             << L"$zip = " << qZip << L"\n"
             << L"$checksumFile = " << qChecksum << L"\n"
@@ -480,6 +478,18 @@ namespace
             << L"  exit 1\n"
             << L"}\n";
 
+        const std::wstring contents = scriptText.str();
+        std::ofstream output(script, std::ios::binary | std::ios::trunc);
+        if (!output)
+            return false;
+
+        // PowerShell reliably reads UTF-16LE scripts, including Cyrillic paths.
+        const unsigned char bom[] = { 0xFF, 0xFE };
+        output.write(reinterpret_cast<const char*>(bom), sizeof(bom));
+        output.write(
+            reinterpret_cast<const char*>(contents.data()),
+            static_cast<std::streamsize>(contents.size() * sizeof(wchar_t))
+        );
         output.close();
         return static_cast<bool>(output);
     }
