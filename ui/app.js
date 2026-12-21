@@ -795,6 +795,11 @@ const updateNotes = document.getElementById("updateNotes");
 const updateState = document.getElementById("updateState");
 const updateStateLabel = document.getElementById("updateStateLabel");
 
+const appVersion = window.PC_CLEANER_VERSION || "unknown";
+document.querySelectorAll(".brand-version").forEach(element => { element.textContent = appVersion; });
+document.querySelectorAll(".update-version").forEach(element => { element.textContent = "VERSION " + appVersion; });
+if (updateStatus) updateStatus.textContent = "Текущая версия: " + appVersion;
+
 let availableUpdateUrl = "";
 let availableChecksumUrl = "";
 
