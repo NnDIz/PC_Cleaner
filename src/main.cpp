@@ -11,6 +11,8 @@
 #include <cctype>
 #include <filesystem>
 #include <memory>
+#include <mutex>
+#include <functional>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -31,6 +33,9 @@ Cleaner g_cleaner;
 Cleaner g_quickCleaner;
 
 std::atomic<bool> g_closing{ false };
+std::atomic<bool> g_operationInProgress{ false };
+std::mutex g_workersMutex;
+std::vector<std::thread> g_workers;
 
 constexpr UINT WM_APP_WEB_MESSAGE =
     WM_APP + 1;
@@ -304,6 +309,74 @@ void QueueWebMessage(
     }
 }
 
+// Keep worker lifetimes inside the application lifetime.
+// The UI thread owns the worker list; workers never mutate it.
+void LaunchWorker(std::function<void()> task)
+{
+    std::lock_guard<std::mutex> lock(g_workersMutex);
+
+    g_workers.emplace_back(
+        [task = std::move(task)]() mutable
+        {
+            try
+            {
+                task();
+            }
+            catch (const std::exception&)
+            {
+                QueueWebMessage(
+                    R"({"type":"error","message":"Внутренняя ошибка фоновой операции."})"
+                );
+            }
+            catch (...)
+            {
+                QueueWebMessage(
+                    R"({"type":"error","message":"Неизвестная ошибка фоновой операции."})"
+                );
+            }
+        }
+    );
+}
+
+bool LaunchOperation(std::function<void()> task)
+{
+    bool expected = false;
+    if (!g_operationInProgress.compare_exchange_strong(expected, true))
+    {
+        QueueWebMessage(
+            R"({"type":"error","message":"Дождитесь завершения текущей операции."})"
+        );
+        return false;
+    }
+
+    try
+    {
+        LaunchWorker(
+            [task = std::move(task)]() mutable
+            {
+                struct OperationReset
+                {
+                    ~OperationReset()
+                    {
+                        g_operationInProgress.store(false);
+                    }
+                } reset;
+
+                task();
+            }
+        );
+        return true;
+    }
+    catch (...)
+    {
+        g_operationInProgress.store(false);
+        QueueWebMessage(
+            R"({"type":"error","message":"Не удалось запустить фоновую операцию."})"
+        );
+        return false;
+    }
+}
+
 // ============================================================
 // PROGRESS LIMITER
 // ============================================================
@@ -420,7 +493,7 @@ void StartScan(
     if (g_closing)
         return;
 
-    std::thread(
+    LaunchOperation(
         [categories]()
         {
             g_cleaner.CancelScan();
@@ -511,7 +584,7 @@ void StartScan(
                 0
             );
         }
-    ).detach();
+    );
 }
 
 // ============================================================
@@ -523,7 +596,7 @@ void StartQuickScan()
     if (g_closing)
         return;
 
-    std::thread(
+    LaunchOperation(
         []()
         {
             g_quickCleaner.CancelScan();
@@ -613,7 +686,7 @@ void StartQuickScan()
                 0
             );
         }
-    ).detach();
+    );
 }
 
 // ============================================================
@@ -627,7 +700,7 @@ void StartClean(
     if (g_closing)
         return;
 
-    std::thread(
+    LaunchOperation(
         [categories]()
         {
             QueueWebMessage(
@@ -668,7 +741,7 @@ void StartClean(
                 0
             );
         }
-    ).detach();
+    );
 }
 
 void StartQuickClean()
@@ -676,7 +749,7 @@ void StartQuickClean()
     if (g_closing)
         return;
 
-    std::thread(
+    LaunchOperation(
         []()
         {
             QueueWebMessage(
@@ -715,7 +788,7 @@ void StartQuickClean()
                 0
             );
         }
-    ).detach();
+    );
 }
 
 // ============================================================
@@ -930,7 +1003,7 @@ void HandleWebMessage(
     // APPLICATION UPDATES
     if (command == "checkupdates")
     {
-        std::thread([](){ QueueWebMessage(CheckForUpdatesJson()); }).detach();
+        LaunchWorker([](){ QueueWebMessage(CheckForUpdatesJson()); });
         return;
     }
     if (command == "downloadupdate")
@@ -940,11 +1013,11 @@ void HandleWebMessage(
         if (std::regex_search(msg, match, urlRe))
         {
             const std::string url = match[1].str();
-            std::thread([url](){
+            LaunchWorker([url](){
                 QueueWebMessage(R"({"type":"updateDownloadStarted"})");
                 if (!DownloadAndInstallUpdate(url, g_hWnd))
                     QueueWebMessage(R"({"type":"updateDownloadError","message":"Не удалось загрузить или установить обновление."})");
-            }).detach();
+            });
         }
         return;
     }
@@ -1181,6 +1254,23 @@ LRESULT CALLBACK WindowProc(
     // --------------------------------------------------------
 
     case WM_DESTROY:
+
+        g_closing = true;
+
+        // Stop accepting work, then wait for every worker before process teardown.
+        {
+            std::vector<std::thread> workers;
+            {
+                std::lock_guard<std::mutex> lock(g_workersMutex);
+                workers.swap(g_workers);
+            }
+
+            for (auto& worker : workers)
+            {
+                if (worker.joinable())
+                    worker.join();
+            }
+        }
 
         g_webView.Reset();
         g_controller.Reset();
