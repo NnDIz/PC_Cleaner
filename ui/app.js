@@ -221,21 +221,78 @@ function resetScanState()
     cleanButton.disabled = false;
 }
 
+function summarizeScanResults(data)
+{
+    const rows = Array.isArray(data?.results) ? data.results : [];
+    const categoryIds = {
+        userTemp: "0",
+        windowsTemp: "1",
+        chrome: "2",
+        edge: "3",
+        firefox: "4",
+        opera: "5",
+        operaGX: "6",
+        brave: "7",
+        vivaldi: "8",
+        yandex: "9",
+        arc: "10",
+        recycleBin: "11"
+    };
+
+    const totals = {
+        totalSize: 0,
+        totalFiles: 0,
+        categories: []
+    };
+
+    for (const row of rows)
+    {
+        const size = Math.max(0, Number(row?.size) || 0);
+        const files = Math.max(0, Number(row?.files) || 0);
+
+        totals.totalSize += size;
+        totals.totalFiles += files;
+
+        const categoryId = categoryIds[row?.category];
+        if (categoryId !== undefined)
+        {
+            const existing = totals.categories.find(item => item.category === categoryId);
+            if (existing)
+            {
+                existing.size += size;
+                existing.files += files;
+            }
+            else
+            {
+                totals.categories.push({
+                    category: categoryId,
+                    size,
+                    files
+                });
+            }
+        }
+    }
+
+    return totals;
+}
+
 function handleScanResult(data)
 {
+    const summary = summarizeScanResults(data);
+
     totalSize.textContent =
-        formatBytes(data.totalSize);
+        formatBytes(summary.totalSize);
 
     totalFiles.textContent =
-        formatFiles(data.totalFiles);
+        formatFiles(summary.totalFiles);
 
     percent.textContent =
-        data.totalSize > 0
+        summary.totalSize > 0
             ? "100%"
             : "0%";
 
     const angle =
-        data.totalSize > 0
+        summary.totalSize > 0
             ? 360
             : 0;
 
@@ -245,41 +302,28 @@ function handleScanResult(data)
             rgba(255,255,255,.06) ${angle}deg
         )`;
 
-    document.querySelectorAll(
-        ".category-size"
-    ).forEach(element =>
+    document.querySelectorAll(".category-size").forEach(element =>
     {
         element.textContent = "0 B";
     });
 
-    data.categories.forEach(item =>
+    summary.categories.forEach(item =>
     {
-        const element =
-            document.querySelector(
-                `[data-category="${item.category}"]`
-            );
+        const element = document.querySelector(
+            `[data-category="${item.category}"]`
+        );
 
         if (element)
         {
-            element.textContent =
-                formatBytes(item.size);
+            element.textContent = formatBytes(item.size);
         }
     });
 
-    status.textContent =
-        "Сканирование завершено";
+    status.textContent = "Сканирование завершено";
 
-    if (data.totalSize > 0)
-    {
-        message.textContent =
-            `Найдено ${formatBytes(data.totalSize)} ` +
-            `в ${formatFiles(data.totalFiles)}.`;
-    }
-    else
-    {
-        message.textContent =
-            "Ненужных файлов не найдено.";
-    }
+    message.textContent = summary.totalSize > 0
+        ? `Найдено ${formatBytes(summary.totalSize)} в ${formatFiles(summary.totalFiles)}.`
+        : "Ненужных файлов не найдено.";
 
     resetScanState();
 }
@@ -544,14 +588,9 @@ function formatQuickSize(bytes)
 
 function updateQuickResult(data)
 {
-    if (!data)
-        return;
-
-    const totalSize =
-        Number(data.totalSize || 0);
-
-    const totalFiles =
-        Number(data.totalFiles || 0);
+    const summary = summarizeScanResults(data);
+    const totalSize = summary.totalSize;
+    const totalFiles = summary.totalFiles;
 
     if (quickCleanSize)
     {
@@ -563,43 +602,28 @@ function updateQuickResult(data)
     {
         if (totalFiles === 0)
         {
-            quickCleanFiles.textContent =
-                "Мусор не найден";
+            quickCleanFiles.textContent = "Мусор не найден";
         }
         else
         {
             let word = "файлов";
 
-            if (
-                totalFiles % 10 === 1 &&
-                totalFiles % 100 !== 11
-            )
-            {
+            if (totalFiles % 10 === 1 && totalFiles % 100 !== 11)
                 word = "файл";
-            }
             else if (
                 totalFiles % 10 >= 2 &&
                 totalFiles % 10 <= 4 &&
-                (
-                    totalFiles % 100 < 10 ||
-                    totalFiles % 100 >= 20
-                )
+                (totalFiles % 100 < 10 || totalFiles % 100 >= 20)
             )
-            {
                 word = "файла";
-            }
 
             quickCleanFiles.textContent =
-                totalFiles +
-                " " +
-                word +
-                " можно удалить";
+                totalFiles + " " + word + " можно удалить";
         }
     }
 
     if (quickCleanButton)
-        quickCleanButton.disabled =
-            totalFiles === 0;
+        quickCleanButton.disabled = totalFiles === 0;
 }
 
 if (quickScanButton)
