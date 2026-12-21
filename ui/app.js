@@ -813,11 +813,15 @@ function setUpdateState(state, label) {
     }
 }
 
-checkUpdatesButton?.addEventListener("click", () => {
-    checkUpdatesButton.disabled = true;
+function requestUpdateCheck(automatic = false) {
+    if (checkUpdatesButton) {
+        checkUpdatesButton.disabled = true;
+    }
 
     if (updateStatus) {
-        updateStatus.textContent = "Проверяем наличие новой версии...";
+        updateStatus.textContent = automatic
+            ? "Автоматически проверяем обновления..."
+            : "Проверяем наличие новой версии...";
     }
 
     if (updateNotes) {
@@ -834,7 +838,12 @@ checkUpdatesButton?.addEventListener("click", () => {
     window.chrome.webview.postMessage(
         JSON.stringify({ type: "checkUpdates" })
     );
-});
+}
+
+checkUpdatesButton?.addEventListener("click", () => requestUpdateCheck(false));
+
+// Проверяем обновления при каждом запуске. Ошибка сети не блокирует работу очистки.
+requestUpdateCheck(true);
 
 downloadUpdateButton?.addEventListener("click", () => {
     if (!availableUpdateUrl) {
