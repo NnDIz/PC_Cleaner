@@ -39,6 +39,11 @@ int main()
     check(!CleanupSafety::HasApprovedCacheDirectory(root / L"Default" / L"History", root, chromiumCaches), "browser history rejected");
     check(!CleanupSafety::HasApprovedCacheDirectory(root / L"Default" / L"Cache", root, chromiumCaches), "cache directory itself is not a file");
 
+    const fs::path operaRoot(L"C:\\Users\\Tester\\AppData\\Roaming\\Opera Software\\Opera Stable");
+    check(CleanupSafety::HasApprovedDirectCacheDirectory(operaRoot / L"Cache" / L"data", operaRoot, chromiumCaches), "Opera direct cache file accepted");
+    check(CleanupSafety::HasApprovedDirectCacheDirectory(operaRoot / L"GPUCache" / L"data", operaRoot, chromiumCaches), "Opera direct GPU cache file accepted");
+    check(!CleanupSafety::HasApprovedDirectCacheDirectory(operaRoot / L"Extensions" / L"Cache" / L"data", operaRoot, chromiumCaches), "nested unrelated Opera Cache folder rejected");
+
     const fs::path firefoxRoot(L"C:\\Users\\Tester\\AppData\\Local\\Mozilla\\Firefox\\Profiles");
     check(CleanupSafety::HasApprovedCacheDirectory(firefoxRoot / L"abc.default-release" / L"cache2" / L"entries" / L"index", firefoxRoot, { L"cache2" }), "Firefox cache2 file accepted");
 
