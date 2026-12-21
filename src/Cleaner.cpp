@@ -1358,22 +1358,6 @@ std::vector<CategoryResult> Cleaner::QuickScan(
 
         ScanFirefox(results, progress, 48, 56);
         if (IsScanCancelled()) return {};
-
-        ScanBrowser(results, CleanCategory::Brave, L"Brave",
-            local / L"BraveSoftware/Brave-Browser/User Data", progress, 74, 80);
-        if (IsScanCancelled()) return {};
-
-        ScanBrowser(results, CleanCategory::Vivaldi, L"Vivaldi",
-            local / L"Vivaldi/User Data", progress, 80, 85);
-        if (IsScanCancelled()) return {};
-
-        ScanBrowser(results, CleanCategory::Yandex, L"Яндекс Браузер",
-            local / L"Yandex/YandexBrowser/User Data", progress, 85, 91);
-        if (IsScanCancelled()) return {};
-
-        ScanBrowser(results, CleanCategory::Arc, L"Arc",
-            local / L"Arc/User Data", progress, 91, 96);
-        if (IsScanCancelled()) return {};
     }
 
     if (roamingAppData && *roamingAppData)
@@ -1431,6 +1415,30 @@ std::vector<CategoryResult> Cleaner::QuickScan(
             65,
             74
         );
+    }
+
+    if (IsScanCancelled())
+        return {};
+
+    if (localAppData && *localAppData)
+    {
+        const fs::path local(localAppData);
+
+        ScanBrowser(results, CleanCategory::Brave, L"Brave",
+            local / L"BraveSoftware/Brave-Browser/User Data", progress, 74, 80);
+        if (IsScanCancelled()) return {};
+
+        ScanBrowser(results, CleanCategory::Vivaldi, L"Vivaldi",
+            local / L"Vivaldi/User Data", progress, 80, 85);
+        if (IsScanCancelled()) return {};
+
+        ScanBrowser(results, CleanCategory::Yandex, L"Яндекс Браузер",
+            local / L"Yandex/YandexBrowser/User Data", progress, 85, 91);
+        if (IsScanCancelled()) return {};
+
+        ScanBrowser(results, CleanCategory::Arc, L"Arc",
+            local / L"Arc/User Data", progress, 91, 96);
+        if (IsScanCancelled()) return {};
     }
 
     if (IsScanCancelled())
