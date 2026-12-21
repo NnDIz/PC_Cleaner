@@ -626,10 +626,10 @@ void StartScan(
                 0,
                 0
             );
-        }
-    , []()
-    {
-        g_cleaner.PrepareScan();
+        },
+        []()
+        {
+            g_cleaner.PrepareScan();
     });
 }
 
@@ -729,10 +729,10 @@ void StartQuickScan()
                 0,
                 0
             );
-        }
-    , []()
-    {
-        g_quickCleaner.PrepareScan();
+        },
+        []()
+        {
+            g_quickCleaner.PrepareScan();
     });
 }
 
