@@ -11,12 +11,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Clean stale CMake cache
+        shell: pwsh
         run: Remove-Item -Recurse -Force build -ErrorAction SilentlyContinue
       - name: Configure
         run: cmake -S . -B build -A x64
       - name: Build
         run: cmake --build build --config Release
-      - name: Package
+      - name: Run cleanup safety tests
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DAppVersion=1.0.1 installer\PC-Cleaner.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package portable build
         shell: pwsh
         run: |
           $out = "release/PC-Cleaner"
@@ -25,8 +36,10 @@ jobs:
           Copy-Item "build/Release/WebView2Loader.dll" $out
           Copy-Item "build/Release/ui" "$out/ui" -Recurse
           Compress-Archive -Path "$out/*" -DestinationPath "release/PC-Cleaner-win-x64.zip" -Force
-          $hash = (Get-FileHash "release/PC-Cleaner-win-x64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
-          Set-Content -Path "release/PC-Cleaner-win-x64.zip.sha256" -Value $hash -NoNewline
+          $zipHash = (Get-FileHash "release/PC-Cleaner-win-x64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "release/PC-Cleaner-win-x64.zip.sha256" -Value $zipHash -NoNewline
+          $setupHash = (Get-FileHash "release/PC-Cleaner-Setup-win-x64.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "release/PC-Cleaner-Setup-win-x64.exe.sha256" -Value $setupHash -NoNewline
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
@@ -34,3 +47,5 @@ jobs:
           files: |
             release/PC-Cleaner-win-x64.zip
             release/PC-Cleaner-win-x64.zip.sha256
+            release/PC-Cleaner-Setup-win-x64.exe
+            release/PC-Cleaner-Setup-win-x64.exe.sha256
