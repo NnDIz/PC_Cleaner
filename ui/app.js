@@ -392,13 +392,7 @@ function handleCleanResult(data)
     scanButton.disabled = false;
     cleanButton.disabled = false;
 
-    setTimeout(
-        () =>
-        {
-            scanButton.click();
-        },
-        700
-    );
+    // Keep the completed result visible; a new scan is an explicit user action.
 }
 
 
@@ -980,3 +974,26 @@ window.chrome.webview.addEventListener("message", event => {
         setUpdateState("error", "Ошибка установки");
     }
 });
+
+
+/* Operation telemetry and local cleanup history */
+(() => {
+    const $ = id => document.getElementById(id);
+    const state = $('activityState'), title = $('activityTitle'), detail = $('activityDetail');
+    const percent = $('activityPercent'), bar = $('activityBar'), count = $('activityCount');
+    const freed = $('activityFreed'), log = $('activityLog'), history = $('operationHistory');
+    const HISTORY_KEY = 'pc-cleaner-operation-history-v1';
+    let active = null;
+    let logRows = [];
+    const names = { userTemp:'Временные файлы пользователя', windowsTemp:'Временные файлы Windows', chrome:'Google Chrome', edge:'Microsoft Edge', firefox:'Mozilla Firefox', opera:'Opera', operaGX:'Opera GX', brave:'Brave', vivaldi:'Vivaldi', yandex:'Яндекс Браузер', arc:'Arc', recycleBin:'Корзина' };
+    const fmt = n => { n=Number(n)||0; const u=['Б','КБ','МБ','ГБ','ТБ']; let i=0; while(n>=1024&&i<u.length-1){n/=1024;i++;} return (i? n.toFixed(1):Math.round(n))+' '+u[i]; };
+    const readHistory = () => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]').slice(0,30); } catch { return []; } };
+    function renderHistory(){ const rows=readHistory(); history.innerHTML=''; if(!rows.length){history.innerHTML='<div class="activity-empty">История появится после первой операции.</div>';return;} rows.forEach(row=>{const el=document.createElement('div');el.className='history-row';const left=document.createElement('div');const strong=document.createElement('strong');strong.textContent=row.label;const small=document.createElement('small');small.textContent=row.date+' · '+row.deleted+' удалено · '+row.skipped+' пропущено';left.append(strong,small);const right=document.createElement('b');right.textContent=row.ok?fmt(row.freed):'Ошибка';right.className=row.ok?'history-success':'history-error';el.append(left,right);history.append(el);}); }
+    function addLog(message,kind='info'){const row=document.createElement('div');row.className='activity-log-row '+kind;const dot=document.createElement('i');const text=document.createElement('span');text.textContent=message;row.append(dot,text);log.prepend(row);while(log.children.length>8)log.lastElementChild.remove();}
+    function begin(kind){active={kind,started:Date.now(),freed:0,deleted:0,skipped:0};logRows=[];log.innerHTML='';state.textContent=kind==='clean'?'Очистка выполняется':'Проверка выполняется';state.dataset.state='running';title.textContent=kind==='clean'?'Удаляем найденные файлы':'Проверяем выбранные расположения';detail.textContent='Подготавливаем операцию…';percent.textContent='0%';bar.style.width='0%';count.textContent='Файлы: подготовка';freed.textContent='Освобождено: 0 Б';addLog('Операция запущена');}
+    function progress(data,kind){if(!active||active.kind!==kind)begin(kind);const p=Math.max(0,Math.min(100,Number(data.percent)||0));percent.textContent=p+'%';bar.style.width=p+'%';const name=names[data.category]||data.name||'Текущий этап';title.textContent=kind==='clean'?'Очистка: '+name:'Проверка: '+name;detail.textContent=data.name&&data.name!==name?data.name:(kind==='clean'?'Удаляем только разрешённые временные файлы и кэш.':'Подсчитываем объём безопасных для удаления данных.');if(Number.isFinite(data.processed)&&Number.isFinite(data.total))count.textContent='Обработано: '+data.processed.toLocaleString('ru-RU')+' / '+data.total.toLocaleString('ru-RU');if(logRows[logRows.length-1]!==name){logRows.push(name);addLog((kind==='clean'?'Очистка: ':'Проверка: ')+name);} }
+    function finish(data,kind,ok=true){if(!active)begin(kind);const a=active;a.freed=Number(data.freed)||0;a.deleted=Number(data.deleted)||0;a.skipped=Number(data.skipped)||0;state.textContent=ok?(kind==='clean'?'Завершено':'Проверка завершена'):'Не выполнено';state.dataset.state=ok?'done':'error';title.textContent=ok?(kind==='clean'?'Очистка завершена':'Проверка завершена'):'Операция завершилась с ошибкой';detail.textContent=kind==='clean'?'Удалено '+a.deleted.toLocaleString('ru-RU')+' · пропущено '+a.skipped.toLocaleString('ru-RU'):'Найдено данных: '+(Number(data.totalSize)||0)+' Б';percent.textContent=ok?'100%':'—';bar.style.width=ok?'100%':'0%';count.textContent=kind==='clean'?'Удалено: '+a.deleted+' · пропущено: '+a.skipped:'Найдено: '+(Number(data.totalFiles)||0)+' файлов';freed.textContent='Освобождено: '+fmt(a.freed);addLog(ok?'Операция завершена':'Операция не выполнена',ok?'success':'error');if(kind==='clean'){const rows=readHistory();rows.unshift({label:a.kind==='clean'?'Очистка':'Быстрая очистка',date:new Date().toLocaleString('ru-RU'),freed:a.freed,deleted:a.deleted,skipped:a.skipped,ok});localStorage.setItem(HISTORY_KEY,JSON.stringify(rows.slice(0,30)));renderHistory();}active=null;}
+    const originalAdd=window.chrome.webview.addEventListener.bind(window.chrome.webview);
+    originalAdd('message',event=>{let d;try{d=typeof event.data==='string'?JSON.parse(event.data):event.data;}catch{return;}if(!d?.type)return;if(d.type==='scanStarted'||d.type==='quickScanStarted')begin('scan');if(d.type==='cleanStarted'||d.type==='quickCleanStarted')begin('clean');if(d.type==='scanProgress'||d.type==='quickScanProgress')progress(d,'scan');if(d.type==='cleanProgress'||d.type==='quickCleanProgress')progress(d,'clean');if(d.type==='scanResult'||d.type==='quickScanResult'){const total=(d.results||[]).reduce((s,r)=>s+(Number(r.size)||0),0),files=(d.results||[]).reduce((s,r)=>s+(Number(r.files)||0),0);finish({totalSize:total,totalFiles:files},'scan');}if(d.type==='cleanResult'||d.type==='quickCleanResult')finish(d,'clean');if(d.type==='error')finish({},active?.kind||'clean',false);});
+    $('clearHistoryButton')?.addEventListener('click',()=>{localStorage.removeItem(HISTORY_KEY);renderHistory();});renderHistory();
+})();
