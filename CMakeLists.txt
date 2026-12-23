@@ -40,6 +40,8 @@ add_executable(PC_Cleaner WIN32
 
 target_compile_definitions(PC_Cleaner PRIVATE
     PC_CLEANER_VERSION="${PC_CLEANER_VERSION}"
+    WINVER=0x0A00
+    _WIN32_WINNT=0x0A00
 )
 
 target_include_directories(PC_Cleaner PRIVATE
