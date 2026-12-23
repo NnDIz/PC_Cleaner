@@ -1602,7 +1602,8 @@ std::vector<CategoryResult> Cleaner::QuickScan(
 // ============================================================
 
 CleanupResult Cleaner::Clean(
-    const std::vector<CleanCategory>& categories)
+    const std::vector<CleanCategory>& categories,
+    const CleanProgressCallback& progress)
 {
     std::unique_lock<std::mutex> operationLock(operationMutex, std::try_to_lock);
     if (!operationLock.owns_lock())
@@ -1627,6 +1628,12 @@ CleanupResult Cleaner::Clean(
         return CleanupResult{};
 
     CleanupResult result;
+    std::uint64_t totalFiles = 0;
+    for (const auto& item : lastResults)
+        if (std::find(categories.begin(), categories.end(), item.category) != categories.end())
+            totalFiles += item.files;
+    std::uint64_t processedFiles = 0;
+    if (progress) progress(0, CleanCategory::UserTemp, L"Подготовка очистки", 0, totalFiles);
 
     for (const auto category : categories)
     {
@@ -1668,7 +1675,9 @@ CleanupResult Cleaner::Clean(
             {
                 result.skipped += recycleFiles;
             }
-
+            processedFiles += recycleFiles;
+            if (progress) progress(totalFiles ? static_cast<int>(processedFiles * 100 / totalFiles) : 100,
+                category, L"Корзина", processedFiles, totalFiles);
             continue;
         }
 
@@ -1697,10 +1706,16 @@ CleanupResult Cleaner::Clean(
                 {
                     result.skipped++;
                 }
+                ++processedFiles;
+                if (progress)
+                {
+                    const int percent = totalFiles ? static_cast<int>(processedFiles * 100 / totalFiles) : 100;
+                    progress(percent, category, item.name, processedFiles, totalFiles);
+                }
             }
         }
     }
-
+    if (progress) progress(100, CleanCategory::UserTemp, L"Очистка завершена", totalFiles, totalFiles);
     return result;
 }
 
@@ -1709,7 +1724,7 @@ CleanupResult Cleaner::Clean(
 // QUICK CLEAN
 // ============================================================
 
-CleanupResult Cleaner::QuickClean()
+CleanupResult Cleaner::QuickClean(const CleanProgressCallback& progress)
 {
     if (!scanCompleted.load())
         return CleanupResult{};
@@ -1729,5 +1744,5 @@ CleanupResult Cleaner::QuickClean()
         CleanCategory::Arc
     };
 
-    return Clean(categories);
+    return Clean(categories, progress);
 }
