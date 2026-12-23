@@ -131,6 +131,16 @@
             </div>
         </section>
 
+        <section class="activity-panel" id="activityPanel" aria-live="polite">
+            <div class="activity-heading"><div><span class="eyebrow">АКТИВНОСТЬ</span><h2>Ход работы</h2></div><span class="activity-state" id="activityState">Ожидание</span></div>
+            <div class="activity-current"><div class="activity-current-copy"><strong id="activityTitle">Пока нет активных операций</strong><span id="activityDetail">Запустите проверку, чтобы увидеть этапы работы.</span></div><strong id="activityPercent">—</strong></div>
+            <div class="activity-track"><span id="activityBar"></span></div>
+            <div class="activity-stats"><span id="activityCount">Файлы: —</span><span id="activityFreed">Освобождено: —</span></div>
+            <div class="activity-log" id="activityLog"><div class="activity-empty">Здесь появятся этапы проверки и очистки.</div></div>
+            <div class="history-heading"><strong>История операций</strong><button type="button" id="clearHistoryButton">Очистить историю</button></div>
+            <div class="operation-history" id="operationHistory"><div class="activity-empty">История появится после первой операции.</div></div>
+        </section>
+
         <div class="message" id="message" role="status" aria-live="polite">Готово к работе.</div>
 
         <section class="update-card" aria-labelledby="updateTitle">
