@@ -757,10 +757,19 @@ void StartClean(
                 R"({"type":"cleanStarted"})"
             );
 
-            CleanupResult result =
-                g_cleaner.Clean(
-                    categories
-                );
+            ProgressLimiter limiter;
+            CleanupResult result = g_cleaner.Clean(categories,
+                [&](int percent, CleanCategory category, const std::wstring& name,
+                    std::uint64_t processed, std::uint64_t total)
+                {
+                    if (!limiter.ShouldSend(percent)) return;
+                    std::ostringstream progressJson;
+                    progressJson << "{\"type\":\"cleanProgress\",\"percent\":" << percent
+                        << ",\"category\":\"" << CategoryToString(category)
+                        << "\",\"name\":\"" << JsonEscape(WideToUtf8(name))
+                        << "\",\"processed\":" << processed << ",\"total\":" << total << "}";
+                    QueueWebMessage(progressJson.str());
+                });
 
             if (g_closing)
                 return;
@@ -806,8 +815,19 @@ void StartQuickClean()
                 R"({"type":"quickCleanStarted"})"
             );
 
-            CleanupResult result =
-                g_quickCleaner.QuickClean();
+            ProgressLimiter limiter;
+            CleanupResult result = g_quickCleaner.QuickClean(
+                [&](int percent, CleanCategory category, const std::wstring& name,
+                    std::uint64_t processed, std::uint64_t total)
+                {
+                    if (!limiter.ShouldSend(percent)) return;
+                    std::ostringstream progressJson;
+                    progressJson << "{\"type\":\"quickCleanProgress\",\"percent\":" << percent
+                        << ",\"category\":\"" << CategoryToString(category)
+                        << "\",\"name\":\"" << JsonEscape(WideToUtf8(name))
+                        << "\",\"processed\":" << processed << ",\"total\":" << total << "}";
+                    QueueWebMessage(progressJson.str());
+                });
 
             if (g_closing)
                 return;
