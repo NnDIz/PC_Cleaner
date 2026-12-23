@@ -42,6 +42,14 @@ struct CleanupResult
     std::uint64_t skipped = 0;
 };
 
+using CleanProgressCallback = std::function<void(
+    int percent,
+    CleanCategory category,
+    const std::wstring& categoryName,
+    std::uint64_t processed,
+    std::uint64_t total
+)>;
+
 using ScanProgressCallback =
     std::function<void(
         int percent,
@@ -62,10 +70,11 @@ public:
     );
 
     CleanupResult Clean(
-        const std::vector<CleanCategory>& categories
+        const std::vector<CleanCategory>& categories,
+        const CleanProgressCallback& progress = {}
     );
 
-    CleanupResult QuickClean();
+    CleanupResult QuickClean(const CleanProgressCallback& progress = {});
 
     void PrepareScan();
     void CancelScan();
