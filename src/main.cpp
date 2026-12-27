@@ -894,7 +894,7 @@ std::string GetDrivesJson()
         const BOOL ok = GetDiskFreeSpaceExW(root, &available, &total, &free);
         if (!first) json << ",";
         first = false;
-        json << "{\"path\":\"" << static_cast<char>(letter) << ":\\\\\","
+        json << "{\"path\":\"" << static_cast<char>(letter) << ":\","
              << "\"type\":\"" << (driveType == DRIVE_FIXED ? "Локальный диск" :
                                    driveType == DRIVE_REMOVABLE ? "Съёмный диск" :
                                    driveType == DRIVE_REMOTE ? "Сетевой диск" : "Другой") << "\","
