@@ -951,8 +951,7 @@ void StartDriveScan(const std::wstring& requestedRoot)
             if (ec) { ec.clear(); it.increment(ec); continue; }
             const auto entry = *it;
             std::error_code typeEc;
-            if (entry.is_symlink(typeEc) ||
-                (entry.is_directory(typeEc) && (entry.status(typeEc).permissions() == std::filesystem::perms::unknown)))
+            if (entry.is_symlink(typeEc))
             {
                 it.disable_recursion_pending();
                 it.increment(ec);
@@ -968,11 +967,13 @@ void StartDriveScan(const std::wstring& requestedRoot)
                     auto relative = std::filesystem::relative(entry.path(), root, typeEc);
                     if (!typeEc && relative.begin() != relative.end())
                     {
-                        const auto top = *relative.begin();
-                        if (relative.begin() != ++relative.begin())
-                            folderSizes[top.wstring()] += size;
-                        else
+                        auto firstPart = relative.begin();
+                        auto secondPart = firstPart;
+                        ++secondPart;
+                        if (secondPart == relative.end())
                             folderSizes[L"(Файлы в корне)"] += size;
+                        else
+                            folderSizes[firstPart->wstring()] += size;
                     }
                     largestFiles.push_back({entry.path(), size});
                     if (largestFiles.size() > 200)
