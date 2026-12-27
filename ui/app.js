@@ -383,7 +383,7 @@ function handleScanResult(data)
 
     resetScanState(summary.totalFiles > 0);
     if (quickCleanButton) quickCleanButton.disabled = summary.totalFiles === 0;
-    renderDownloadsPreview(rows);
+    renderDownloadsPreview(latestScanResults);
 }
 
 
