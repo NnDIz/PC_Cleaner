@@ -964,16 +964,17 @@ void StartDriveScan(const std::wstring& requestedRoot)
                 {
                     totalBytes += size;
                     ++scannedFiles;
-                    auto relative = std::filesystem::relative(entry.path(), root, typeEc);
-                    if (!typeEc && relative.begin() != relative.end())
+                    auto relative = entry.path().lexically_relative(root);
+                    auto parent = relative.parent_path();
+                    if (parent.empty())
+                        folderSizes[L"(Файлы в корне)"] += size;
+                    else
                     {
-                        auto firstPart = relative.begin();
-                        auto secondPart = firstPart;
-                        ++secondPart;
-                        if (secondPart == relative.end())
-                            folderSizes[L"(Файлы в корне)"] += size;
-                        else
-                            folderSizes[firstPart->wstring()] += size;
+                        while (!parent.empty() && parent != L".")
+                        {
+                            folderSizes[parent.wstring()] += size;
+                            parent = parent.parent_path();
+                        }
                     }
                     largestFiles.push_back({entry.path(), size});
                     if (largestFiles.size() > 200)
