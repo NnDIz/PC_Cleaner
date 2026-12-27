@@ -1045,7 +1045,7 @@ window.chrome.webview.addEventListener("message", event => {
     const HISTORY_KEY = 'pc-cleaner-operation-history-v1';
     let active = null;
     let logRows = [];
-    const names = { userTemp:'Временные файлы пользователя', windowsTemp:'Временные файлы Windows', chrome:'Google Chrome', edge:'Microsoft Edge', firefox:'Mozilla Firefox', opera:'Opera', operaGX:'Opera GX', brave:'Brave', vivaldi:'Vivaldi', yandex:'Яндекс Браузер', arc:'Arc', recycleBin:'Корзина' };
+    const names = { userTemp:'Временные файлы пользователя', windowsTemp:'Временные файлы Windows', chrome:'Google Chrome', edge:'Microsoft Edge', firefox:'Mozilla Firefox', opera:'Opera', operaGX:'Opera GX', brave:'Brave', vivaldi:'Vivaldi', yandex:'Яндекс Браузер', arc:'Arc', recycleBin:'Корзина', downloads:'Папка «Загрузки»' };
     const fmt = n => { n=Number(n)||0; const u=['Б','КБ','МБ','ГБ','ТБ']; let i=0; while(n>=1024&&i<u.length-1){n/=1024;i++;} return (i? n.toFixed(1):Math.round(n))+' '+u[i]; };
     const readHistory = () => { try { return JSON.parse(localStorage.getItem(HISTORY_KEY)||'[]').slice(0,30); } catch { return []; } };
     function renderHistory(){
