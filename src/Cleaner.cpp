@@ -129,6 +129,10 @@ namespace
             requiredCacheNames = { L"Cache", L"Code Cache", L"GPUCache" };
             break;
 
+        case CleanCategory::Downloads:
+            allowedRoot = GetEnvironmentPath(L"USERPROFILE") / L"Downloads";
+            break;
+
         case CleanCategory::RecycleBin:
         default:
             return false;
@@ -151,6 +155,9 @@ namespace
         ec.clear();
         const fs::path canonicalFile = fs::canonical(file, ec);
         if (ec || !IsPathInside(canonicalFile, canonicalRoot))
+            return false;
+
+        if (category == CleanCategory::Downloads && !IsPathInside(canonicalFile, canonicalRoot))
             return false;
 
         if (!requiredCacheNames.empty())
@@ -1332,6 +1339,25 @@ std::vector<CategoryResult> Cleaner::Scan(
 
     if (IsScanCancelled())
         return {};
+
+    if (IsScanCancelled())
+        return {};
+
+    if (IsSelected(categories, CleanCategory::Downloads))
+    {
+        const auto range = beginCategory(CleanCategory::Downloads);
+        const fs::path downloads = GetEnvironmentPath(L"USERPROFILE") / L"Downloads";
+        if (!downloads.empty() && fs::exists(downloads))
+        {
+            lastResults.push_back(ScanFolder(
+                CleanCategory::Downloads, L"Папка Загрузки", downloads,
+                progress, range.first, range.second));
+        }
+        else if (progress)
+        {
+            progress(range.second, CleanCategory::Downloads, L"Папка Загрузки недоступна");
+        }
+    }
 
     if (IsSelected(
         categories,
