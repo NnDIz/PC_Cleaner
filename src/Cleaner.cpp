@@ -1590,6 +1590,10 @@ CleanupResult Cleaner::Clean(
             {
                 result.freed += recycleSize;
                 result.deleted += recycleFiles;
+                result.deletedPaths.emplace_back(
+                    L"Корзина: удалено " + std::to_wstring(recycleFiles) +
+                    L" элементов (имена отдельных файлов недоступны через системный вызов очистки)"
+                );
             }
             else
             {
