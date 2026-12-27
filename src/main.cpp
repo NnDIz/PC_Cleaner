@@ -924,14 +924,14 @@ void StartDriveScan(const std::wstring& requestedRoot)
     if (g_closing) return;
     if (requestedRoot.size() != 2 || requestedRoot[1] != L':')
     {
-        QueueWebMessage(R"({\"type\":\"error\",\"message\":\"Выберите корень доступного диска.\"})");
+        QueueWebMessage(R"({"type":"error","message":"Выберите корень доступного диска."})");
         return;
     }
     std::filesystem::path root = requestedRoot + L"\\";
     root = root.lexically_normal();
     if (GetDriveTypeW(root.c_str()) == DRIVE_NO_ROOT_DIR)
     {
-        QueueWebMessage(R"({\"type\":\"error\",\"message\":\"Выбранный диск недоступен.\"})");
+        QueueWebMessage(R"({"type":"error","message":"Выбранный диск недоступен."})");
         return;
     }
 
