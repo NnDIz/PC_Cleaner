@@ -232,6 +232,9 @@ const char* CategoryToString(
     case CleanCategory::RecycleBin:
         return "recycleBin";
 
+    case CleanCategory::Downloads:
+        return "downloads";
+
     default:
         return "unknown";
     }
@@ -905,13 +908,16 @@ std::string GetDrivesJson()
 void StartDriveScan(const std::wstring& requestedRoot)
 {
     if (g_closing) return;
-    std::filesystem::path root(requestedRoot);
-    root = root.lexically_normal();
-    if (requestedRoot.size() < 3 || requestedRoot[1] != L':' ||
-        requestedRoot[2] != L'\\' || root.root_path() != root ||
-        GetDriveTypeW(root.c_str()) == DRIVE_NO_ROOT_DIR)
+    if (requestedRoot.size() != 2 || requestedRoot[1] != L':')
     {
-        QueueWebMessage(R"({"type":"error","message":"Выберите корень доступного диска, например C:\\."})");
+        QueueWebMessage(R"({\"type\":\"error\",\"message\":\"Выберите корень доступного диска.\"})");
+        return;
+    }
+    std::filesystem::path root = requestedRoot + L"\\";
+    root = root.lexically_normal();
+    if (GetDriveTypeW(root.c_str()) == DRIVE_NO_ROOT_DIR)
+    {
+        QueueWebMessage(R"({\"type\":\"error\",\"message\":\"Выбранный диск недоступен.\"})");
         return;
     }
 
@@ -1039,7 +1045,7 @@ void HandleWebMessage(
                     size_t parsed = 0;
                     const int value = std::stoi(token, &parsed);
 
-                    if (parsed != token.size() || value < 0 || value > 11)
+                    if (parsed != token.size() || value < 0 || value > 12)
                         return false;
 
                     selectedCategories.push_back(
