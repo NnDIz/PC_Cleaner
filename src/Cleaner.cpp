@@ -1340,14 +1340,13 @@ std::vector<CategoryResult> Cleaner::Scan(
     if (IsScanCancelled())
         return {};
 
-    if (IsScanCancelled())
-        return {};
-
     if (IsSelected(categories, CleanCategory::Downloads))
     {
         const auto range = beginCategory(CleanCategory::Downloads);
-        const fs::path downloads = GetEnvironmentPath(L"USERPROFILE") / L"Downloads";
-        if (!downloads.empty() && fs::exists(downloads))
+        const fs::path profile = GetEnvironmentPath(L"USERPROFILE");
+        const fs::path downloads = profile.empty() ? fs::path{} : profile / L"Downloads";
+        std::error_code downloadsEc;
+        if (!downloads.empty() && downloads.is_absolute() && fs::exists(downloads, downloadsEc) && !downloadsEc)
         {
             lastResults.push_back(ScanFolder(
                 CleanCategory::Downloads, L"Папка Загрузки", downloads,
