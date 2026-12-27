@@ -21,7 +21,8 @@ enum class CleanCategory
     Vivaldi = 8,
     Yandex = 9,
     Arc = 10,
-    RecycleBin = 11
+    RecycleBin = 11,
+    Downloads = 12
 };
 
 struct CategoryResult
