@@ -369,6 +369,7 @@ function handleScanResult(data)
         }
     });
 
+    if (quickScanButton) { quickScanButton.disabled = false; quickScanButton.textContent = "Проверить компьютер"; }
     status.textContent = "Сканирование завершено";
 
     message.textContent = summary.totalSize > 0
@@ -508,6 +509,8 @@ window.chrome.webview.addEventListener(
                     "Сканирование остановлено пользователем.";
 
                 resetScanState();
+                simpleScanPending = false;
+                if (quickScanButton) quickScanButton.disabled = false;
 
                 break;
 
@@ -644,6 +647,7 @@ window.chrome.webview.addEventListener(
 
                 status.textContent = "Операция не выполнена";
                 isQuickScanning = false;
+                simpleScanPending = false;
                 resetScanState();
 
                 if (quickScanButton)
