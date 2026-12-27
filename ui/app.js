@@ -247,7 +247,8 @@ function summarizeScanResults(data)
         vivaldi: "8",
         yandex: "9",
         arc: "10",
-        recycleBin: "11"
+        recycleBin: "11",
+        downloads: "12"
     };
 
     const totals = {
@@ -285,6 +286,40 @@ function summarizeScanResults(data)
     }
 
     return totals;
+}
+
+function renderDownloadsPreview(rows)
+{
+    const panel = document.getElementById("downloadsPreview");
+    const list = document.getElementById("downloadsPreviewList");
+    if (!panel || !list) return;
+    const downloads = rows.filter(row => row?.category === "downloads");
+    const items = downloads.flatMap(row => Array.isArray(row.items) ? row.items : []);
+    panel.hidden = !downloads.length;
+    list.replaceChildren();
+    if (!items.length) {
+        const empty = document.createElement("div");
+        empty.className = "activity-empty";
+        empty.textContent = "В папке «Загрузки» не найдено доступных файлов.";
+        list.append(empty);
+        return;
+    }
+    for (const item of items) {
+        const row = document.createElement("div");
+        row.className = "download-preview-row";
+        const path = document.createElement("span");
+        path.textContent = item.path || "Файл";
+        const size = document.createElement("b");
+        size.textContent = formatBytes(item.size || 0);
+        row.append(path, size);
+        list.append(row);
+    }
+    if (downloads.some(row => Number(row.files) > items.length)) {
+        const note = document.createElement("div");
+        note.className = "activity-empty";
+        note.textContent = "Показаны первые " + items.length + " файлов. Всего найдено: " + downloads.reduce((n,row)=>n+(Number(row.files)||0),0) + ".";
+        list.append(note);
+    }
 }
 
 function handleScanResult(data)
@@ -338,6 +373,8 @@ function handleScanResult(data)
             : "Ничего лишнего не найдено";
 
     resetScanState(summary.totalFiles > 0);
+    if (quickCleanButton) quickCleanButton.disabled = summary.totalFiles === 0;
+    renderDownloadsPreview(rows);
 }
 
 
@@ -718,9 +755,10 @@ if (quickScanButton)
                 quickCleanFiles.textContent =
                     "Идёт сканирование";
 
-            window.chrome.webview.postMessage(
-                "quickScan"
-            );
+            const selected = ["0", "1"];
+            if (document.getElementById("simpleRecycleBin")?.checked) selected.push("11");
+            if (document.getElementById("simpleDownloads")?.checked) selected.push("12");
+            window.chrome.webview.postMessage("scan:" + selected.join(","));
         }
     );
 }
@@ -739,9 +777,15 @@ if (quickCleanButton)
 
             quickCleanButton.disabled = true;
 
-            window.chrome.webview.postMessage(
-                "quickClean"
-            );
+            const selected = ["0", "1"];
+            const recycle = document.getElementById("simpleRecycleBin")?.checked;
+            const downloads = document.getElementById("simpleDownloads")?.checked;
+            if (recycle) selected.push("11");
+            if (downloads) selected.push("12");
+            const downloadCount = Number(document.querySelector('[data-category="12"]')?.textContent?.match(/[0-9]+/)?.[0] || 0);
+            const warning = "Будут удалены найденные временные файлы" + (recycle ? ", вся корзина" : "") + (downloads ? " и выбранные файлы из папки «Загрузки» (" + downloadCount + " элементов)" : "") + ". Продолжить?";
+            if (!window.confirm(warning)) { quickCleanButton.disabled = false; return; }
+            window.chrome.webview.postMessage("clean:" + selected.join(","));
         }
     );
 }
@@ -753,30 +797,37 @@ if (quickCleanButton)
 function setWorkspaceMode(mode)
 {
     const advanced = mode === "advanced";
+    const disk = mode === "disk";
     const overviewPanel = document.getElementById("overviewPanel");
     const advancedPanel = document.getElementById("advancedPanel");
+    const diskPanel = document.getElementById("diskPanel");
     const simpleButton = document.getElementById("simpleModeToggle");
     const advancedButton = document.getElementById("advancedModeToggle");
+    const diskButton = document.getElementById("diskAnalyzerToggle");
     const pageTitle = document.getElementById("pageTitle");
     const pageDescription = document.getElementById("pageDescription");
 
-    overviewPanel.hidden = advanced;
+    overviewPanel.hidden = advanced || disk;
     advancedPanel.hidden = !advanced;
-    simpleButton.classList.toggle("active", !advanced);
+    if (diskPanel) diskPanel.hidden = !disk;
+    simpleButton.classList.toggle("active", !advanced && !disk);
     advancedButton.classList.toggle("active", advanced);
-    simpleButton.toggleAttribute("aria-current", !advanced);
+    if (diskButton) diskButton.classList.toggle("active", disk);
+    simpleButton.toggleAttribute("aria-current", !advanced && !disk);
     advancedButton.toggleAttribute("aria-current", advanced);
+    if (diskButton) diskButton.toggleAttribute("aria-current", disk);
 
-    pageTitle.textContent = advanced
-        ? "Глубокая очистка"
-        : "Добро пожаловать в PC Cleaner";
-    pageDescription.textContent = advanced
-        ? "Точный контроль категорий и результатов. Выбирайте только то, назначение чего понимаете."
-        : "Найдём временные файлы и поможем освободить место — без сложных настроек.";
+    pageTitle.textContent = disk ? "Анализатор дисков" : advanced ? "Глубокая очистка" : "Общая очистка";
+    pageDescription.textContent = disk
+        ? "Изучайте, чем занято пространство на каждом доступном диске."
+        : advanced
+            ? "Точный контроль категорий и результатов. Выбирайте только то, назначение чего понимаете."
+            : "Проверяем только временные файлы. Корзина и загрузки — по отдельной галочке.";
 }
 
 document.getElementById("simpleModeToggle")?.addEventListener("click", () => setWorkspaceMode("simple"));
 document.getElementById("advancedModeToggle")?.addEventListener("click", () => setWorkspaceMode("advanced"));
+document.getElementById("diskAnalyzerToggle")?.addEventListener("click", () => { setWorkspaceMode("disk"); window.chrome.webview.postMessage(JSON.stringify({type:"getDrives"})); });
 document.getElementById("openAdvancedButton")?.addEventListener("click", () => setWorkspaceMode("advanced"));
 
 setWorkspaceMode("simple");
@@ -996,4 +1047,72 @@ window.chrome.webview.addEventListener("message", event => {
     const originalAdd=window.chrome.webview.addEventListener.bind(window.chrome.webview);
     originalAdd('message',event=>{let d;try{d=typeof event.data==='string'?JSON.parse(event.data):event.data;}catch{return;}if(!d?.type)return;if(d.type==='scanStarted'||d.type==='quickScanStarted')begin('scan');if(d.type==='cleanStarted'||d.type==='quickCleanStarted')begin('clean');if(d.type==='scanProgress'||d.type==='quickScanProgress')progress(d,'scan');if(d.type==='cleanProgress'||d.type==='quickCleanProgress')progress(d,'clean');if(d.type==='scanResult'||d.type==='quickScanResult'){const total=(d.results||[]).reduce((s,r)=>s+(Number(r.size)||0),0),files=(d.results||[]).reduce((s,r)=>s+(Number(r.files)||0),0);finish({totalSize:total,totalFiles:files},'scan');}if(d.type==='cleanResult'||d.type==='quickCleanResult')finish(d,'clean');if(d.type==='error')finish({},active?.kind||'clean',false);});
     $('clearHistoryButton')?.addEventListener('click',()=>{localStorage.removeItem(HISTORY_KEY);renderHistory();});renderHistory();
+})();
+
+/* Read-only full disk analysis */
+(() => {
+    const select = document.getElementById("driveSelect");
+    const scan = document.getElementById("scanDriveButton");
+    if (!select || !scan) return;
+    const fmt = n => formatBytes(Number(n)||0);
+    function requestDrives() {
+        select.innerHTML = '<option value="">Загрузка списка дисков…</option>';
+        window.chrome.webview.postMessage(JSON.stringify({type:"getDrives"}));
+    }
+    scan.addEventListener("click", () => {
+        if (!select.value) return;
+        scan.disabled = true;
+        scan.textContent = "Сканирование…";
+        document.getElementById("diskFolders").textContent = "Обходим папки и файлы…";
+        document.getElementById("diskLargestFiles").textContent = "Сканирование…";
+        window.chrome.webview.postMessage(JSON.stringify({type:"scanDrive",path:select.value}));
+    });
+    window.chrome.webview.addEventListener("message", event => {
+        let data; try { data = typeof event.data === "string" ? JSON.parse(event.data) : event.data; } catch { return; }
+        if (data.type === "driveList") {
+            select.replaceChildren();
+            for (const drive of data.drives || []) {
+                const option = document.createElement("option");
+                option.value = drive.path;
+                option.textContent = drive.path + " — " + drive.type + " · свободно " + fmt(drive.free) + " / " + fmt(drive.total);
+                select.append(option);
+            }
+            if (!select.options.length) {
+                const option = document.createElement("option"); option.textContent = "Диски не найдены"; option.value = ""; select.append(option);
+            }
+        }
+        if (data.type === "driveScanStarted") {
+            document.getElementById("diskFiles").textContent = "Сканирование…";
+            document.getElementById("diskBytes").textContent = "—";
+            document.getElementById("diskRoot").textContent = select.value;
+        }
+        if (data.type === "driveScanProgress") {
+            document.getElementById("diskFiles").textContent = Number(data.files||0).toLocaleString("ru-RU");
+            document.getElementById("diskBytes").textContent = fmt(data.bytes);
+        }
+        if (data.type === "driveScanResult") {
+            scan.disabled = false; scan.textContent = "Сканировать диск";
+            document.getElementById("diskFiles").textContent = Number(data.files||0).toLocaleString("ru-RU");
+            document.getElementById("diskBytes").textContent = fmt(data.bytes);
+            document.getElementById("diskRoot").textContent = data.root || select.value;
+            const folders = document.getElementById("diskFolders"); folders.replaceChildren();
+            for (const item of data.folders || []) {
+                const row = document.createElement("div"); row.className = "disk-result-row";
+                const name = document.createElement("span"); name.textContent = item.name;
+                const size = document.createElement("b"); size.textContent = fmt(item.bytes);
+                row.append(name,size); folders.append(row);
+            }
+            const files = document.getElementById("diskLargestFiles"); files.replaceChildren();
+            for (const item of data.largestFiles || []) {
+                const row = document.createElement("div"); row.className = "disk-result-row";
+                const name = document.createElement("span"); name.textContent = item.path;
+                const size = document.createElement("b"); size.textContent = fmt(item.bytes);
+                row.append(name,size); files.append(row);
+            }
+            if (!folders.children.length) folders.textContent = "Папки не найдены или недоступны.";
+            if (!files.children.length) files.textContent = "Файлы не найдены.";
+        }
+        if (data.type === "error") { scan.disabled = false; scan.textContent = "Сканировать диск"; }
+    });
+    requestDrives();
 })();
