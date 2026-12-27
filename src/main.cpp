@@ -807,12 +807,13 @@ void StartClean(
                 << "\"skipped\":"
                 << result.skipped
                 << ",\"deletedItems\":[";
-            for (size_t i = 0; i < result.deletedPaths.size(); ++i)
+            const size_t deletedLimit = std::min<size_t>(result.deletedPaths.size(), 500);
+            for (size_t i = 0; i < deletedLimit; ++i)
             {
                 if (i) json << ",";
                 json << "\"" << JsonEscape(WideToUtf8(result.deletedPaths[i].wstring())) << "\"";
             }
-            json << "]}";
+            json << "],\"deletedItemsTruncated\":" << (result.deletedPaths.size() > deletedLimit ? "true" : "false") << "}";
 
             QueueWebMessage(
                 json.str()
