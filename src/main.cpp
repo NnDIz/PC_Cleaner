@@ -501,8 +501,22 @@ std::string CategoryResultToJson(
         << result.size
         << ","
         << "\"files\":"
-        << result.files
-        << "}";
+        << result.files;
+    if (result.category == CleanCategory::Downloads)
+    {
+        json << ",\"items\":[";
+        const size_t limit = std::min<size_t>(result.filesToDelete.size(), 500);
+        for (size_t i = 0; i < limit; ++i)
+        {
+            if (i) json << ",";
+            std::error_code sizeError;
+            const auto fileSize = std::filesystem::file_size(result.filesToDelete[i], sizeError);
+            json << "{\"path\":\"" << JsonEscape(WideToUtf8(result.filesToDelete[i].wstring()))
+                 << "\",\"size\":" << (sizeError ? 0 : fileSize) << "}";
+        }
+        json << "]";
+    }
+    json << "}";
 
     return json.str();
 }
