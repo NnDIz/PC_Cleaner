@@ -214,6 +214,12 @@ cleanButton.addEventListener(
         scanButton.disabled = true;
         cleanButton.disabled = true;
 
+        if (selected.includes("11") || selected.includes("12")) {
+            const downloadCount = latestScanResults.filter(row => row && row.category === "downloads").reduce((n,row) => n + (Number(row.files)||0), 0);
+            const warning = (selected.includes("11") ? "Корзина будет очищена полностью. " : "") +
+                (selected.includes("12") ? "Будет удалено файлов из «Загрузок»: " + downloadCount + ". " : "") + "Продолжить?";
+            if (!window.confirm(warning)) return;
+        }
         window.chrome.webview.postMessage(
             "clean:" +
             selected.join(",")
@@ -322,8 +328,11 @@ function renderDownloadsPreview(rows)
     }
 }
 
+let latestScanResults = [];
+
 function handleScanResult(data)
 {
+    latestScanResults = Array.isArray(data.results) ? data.results : [];
     const summary = summarizeScanResults(data);
 
     totalSize.textContent =
@@ -782,7 +791,7 @@ if (quickCleanButton)
             const downloads = document.getElementById("simpleDownloads")?.checked;
             if (recycle) selected.push("11");
             if (downloads) selected.push("12");
-            const downloadCount = Number(document.querySelector('[data-category="12"]')?.textContent?.match(/[0-9]+/)?.[0] || 0);
+            const downloadCount = latestScanResults.filter(row => row && row.category === "downloads").reduce((n,row) => n + (Number(row.files)||0), 0);
             const warning = "Будут удалены найденные временные файлы" + (recycle ? ", вся корзина" : "") + (downloads ? " и выбранные файлы из папки «Загрузки» (" + downloadCount + " элементов)" : "") + ". Продолжить?";
             if (!window.confirm(warning)) { quickCleanButton.disabled = false; return; }
             window.chrome.webview.postMessage("clean:" + selected.join(","));
