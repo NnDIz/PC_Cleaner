@@ -5,6 +5,7 @@ on:
     branches:
       - master
       - "audit/**"
+      - "ui-webview2-redesign"
   pull_request:
     branches:
       - master
