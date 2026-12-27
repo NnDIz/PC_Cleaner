@@ -7,6 +7,8 @@
 #include <regex>
 
 #include <atomic>
+#include <algorithm>
+#include <unordered_map>
 #include <chrono>
 #include <cctype>
 #include <filesystem>
@@ -787,7 +789,13 @@ void StartClean(
                 << ","
                 << "\"skipped\":"
                 << result.skipped
-                << "}";
+                << ",\"deletedItems\":[";
+            for (size_t i = 0; i < result.deletedPaths.size(); ++i)
+            {
+                if (i) json << ",";
+                json << "\"" << JsonEscape(WideToUtf8(result.deletedPaths[i].wstring())) << "\"";
+            }
+            json << "]}";
 
             QueueWebMessage(
                 json.str()
@@ -862,6 +870,135 @@ void StartQuickClean()
 }
 
 // ============================================================
+// DRIVE ANALYZER
+// ============================================================
+
+std::string GetDrivesJson()
+{
+    std::ostringstream json;
+    json << "{\"type\":\"driveList\",\"drives\":[";
+    bool first = true;
+    const DWORD mask = GetLogicalDrives();
+    for (wchar_t letter = L'A'; letter <= L'Z'; ++letter)
+    {
+        if (!(mask & (1u << (letter - L'A'))))
+            continue;
+        wchar_t root[] = { letter, L':', L'\\', L'\0' };
+        const UINT driveType = GetDriveTypeW(root);
+        if (driveType == DRIVE_NO_ROOT_DIR)
+            continue;
+        ULARGE_INTEGER available{}, total{}, free{};
+        const BOOL ok = GetDiskFreeSpaceExW(root, &available, &total, &free);
+        if (!first) json << ",";
+        first = false;
+        json << "{\"path\":\"" << static_cast<char>(letter) << ":\\\\\","
+             << "\"type\":\"" << (driveType == DRIVE_FIXED ? "Локальный диск" :
+                                   driveType == DRIVE_REMOVABLE ? "Съёмный диск" :
+                                   driveType == DRIVE_REMOTE ? "Сетевой диск" : "Другой") << "\","
+             << "\"total\":" << (ok ? total.QuadPart : 0) << ","
+             << "\"free\":" << (ok ? free.QuadPart : 0) << "}";
+    }
+    json << "]}";
+    return json.str();
+}
+
+void StartDriveScan(const std::wstring& requestedRoot)
+{
+    if (g_closing) return;
+    std::filesystem::path root(requestedRoot);
+    root = root.lexically_normal();
+    if (requestedRoot.size() < 3 || requestedRoot[1] != L':' ||
+        requestedRoot[2] != L'\\' || root.root_path() != root ||
+        GetDriveTypeW(root.c_str()) == DRIVE_NO_ROOT_DIR)
+    {
+        QueueWebMessage(R"({"type":"error","message":"Выберите корень доступного диска, например C:\\."})");
+        return;
+    }
+
+    LaunchOperation([root]()
+    {
+        QueueWebMessage(R"({"type":"driveScanStarted"})");
+        struct FileEntry { std::filesystem::path path; std::uintmax_t size = 0; };
+        std::vector<FileEntry> largestFiles;
+        std::unordered_map<std::wstring, std::uintmax_t> folderSizes;
+        std::uint64_t scannedFiles = 0;
+        std::uintmax_t totalBytes = 0;
+        std::error_code ec;
+        std::filesystem::recursive_directory_iterator it(
+            root, std::filesystem::directory_options::skip_permission_denied, ec), end;
+        while (it != end && !g_closing)
+        {
+            if (ec) { ec.clear(); it.increment(ec); continue; }
+            const auto entry = *it;
+            std::error_code typeEc;
+            if (entry.is_symlink(typeEc) ||
+                (entry.is_directory(typeEc) && (entry.status(typeEc).permissions() == std::filesystem::perms::unknown)))
+            {
+                it.disable_recursion_pending();
+                it.increment(ec);
+                continue;
+            }
+            if (entry.is_regular_file(typeEc) && !typeEc)
+            {
+                const auto size = entry.file_size(typeEc);
+                if (!typeEc)
+                {
+                    totalBytes += size;
+                    ++scannedFiles;
+                    auto relative = std::filesystem::relative(entry.path(), root, typeEc);
+                    if (!typeEc && relative.begin() != relative.end())
+                    {
+                        const auto top = *relative.begin();
+                        if (relative.begin() != ++relative.begin())
+                            folderSizes[top.wstring()] += size;
+                        else
+                            folderSizes[L"(Файлы в корне)"] += size;
+                    }
+                    largestFiles.push_back({entry.path(), size});
+                    if (largestFiles.size() > 200)
+                    {
+                        std::nth_element(largestFiles.begin(), largestFiles.begin()+100, largestFiles.end(),
+                            [](const FileEntry& a, const FileEntry& b){ return a.size > b.size; });
+                        largestFiles.resize(100);
+                    }
+                    if (scannedFiles % 2000 == 0)
+                    {
+                        std::ostringstream p;
+                        p << "{\"type\":\"driveScanProgress\",\"files\":" << scannedFiles
+                          << ",\"bytes\":" << totalBytes << "}";
+                        QueueWebMessage(p.str());
+                    }
+                }
+            }
+            it.increment(ec);
+        }
+        std::sort(largestFiles.begin(), largestFiles.end(),
+            [](const FileEntry& a, const FileEntry& b){ return a.size > b.size; });
+        std::vector<std::pair<std::wstring,std::uintmax_t>> folders(folderSizes.begin(), folderSizes.end());
+        std::sort(folders.begin(), folders.end(),
+            [](const auto& a, const auto& b){ return a.second > b.second; });
+        std::ostringstream json;
+        json << "{\"type\":\"driveScanResult\",\"root\":\"" << JsonEscape(WideToUtf8(root.wstring()))
+             << "\",\"files\":" << scannedFiles << ",\"bytes\":" << totalBytes << ",\"folders\":[";
+        for (size_t i=0; i<folders.size() && i<100; ++i)
+        {
+            if(i) json << ",";
+            json << "{\"name\":\"" << JsonEscape(WideToUtf8(folders[i].first))
+                 << "\",\"bytes\":" << folders[i].second << "}";
+        }
+        json << "],\"largestFiles\":[";
+        for (size_t i=0; i<largestFiles.size() && i<100; ++i)
+        {
+            if(i) json << ",";
+            json << "{\"path\":\"" << JsonEscape(WideToUtf8(largestFiles[i].path.wstring()))
+                 << "\",\"bytes\":" << largestFiles[i].size << "}";
+        }
+        json << "]}";
+        QueueWebMessage(json.str());
+    });
+}
+
+// ============================================================
 // WEB MESSAGE
 // ============================================================
 
@@ -876,6 +1013,7 @@ void HandleWebMessage(
         WideToUtf8(message);
 
     std::string command;
+    std::string requestedPath;
     std::vector<CleanCategory> selectedCategories;
 
     // --------------------------------------------------------
@@ -1031,6 +1169,7 @@ void HandleWebMessage(
 
         if (command.empty())
             command = Extract("command");
+        requestedPath = Extract("path");
     }
 
     // --------------------------------------------------------
@@ -1070,6 +1209,18 @@ void HandleWebMessage(
     }
 
     // --------------------------------------------------------
+    // DRIVE ANALYZER
+    if (command == "getdrives")
+    {
+        QueueWebMessage(GetDrivesJson());
+        return;
+    }
+    if (command == "scandrive")
+    {
+        StartDriveScan(Utf8ToWide(requestedPath));
+        return;
+    }
+
     // APPLICATION UPDATES
     if (command == "checkupdates")
     {
