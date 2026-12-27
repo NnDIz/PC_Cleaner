@@ -146,9 +146,11 @@ scanButton.addEventListener(
 
         status.textContent =
             "Сканирование...";
+        simpleScanPending = false;
+        if (quickCleanButton) quickCleanButton.disabled = true;
 
         message.textContent =
-            "Проверяем временные файлы и кэши браузеров...";
+            "Проверяем выбранные категории...";
 
         scanButton.textContent =
             "Отменить";
@@ -760,6 +762,7 @@ if (quickScanButton)
 
             quickScanButton.disabled = true;
             simpleScanPending = true;
+            if (cleanButton) cleanButton.disabled = true;
 
             if (quickCleanButton)
                 quickCleanButton.disabled = true;
