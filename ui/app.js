@@ -19,6 +19,20 @@ const totalFiles =
 const percent =
     document.getElementById("percent");
 
+const heroProgressValue = document.getElementById("heroProgressValue");
+const heroProgressRing = document.getElementById("heroProgressRing");
+if (heroProgressValue && percent) {
+    const mirrorProgress = () => {
+        heroProgressValue.textContent = percent.textContent;
+        const value = Math.max(0, Math.min(100, Number.parseInt(percent.textContent, 10) || 0));
+        if (heroProgressRing) {
+            heroProgressRing.style.background = `conic-gradient(from 25deg, #9b87ff ${value * 3.6}deg, rgba(255,255,255,.06) ${value * 3.6}deg)`;
+        }
+    };
+    new MutationObserver(mirrorProgress).observe(percent, { childList: true, characterData: true, subtree: true });
+    mirrorProgress();
+}
+
 const selectedCount =
     document.getElementById("selectedCount");
 
