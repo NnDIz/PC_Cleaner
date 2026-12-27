@@ -139,3 +139,5 @@ button:disabled { cursor:not-allowed;filter:saturate(.45); }
 .disk-result-row span{min-width:0;overflow-wrap:anywhere;color:#c8d1df}
 .disk-result-row b{color:#b9aaff;white-space:nowrap}
 @media(max-width:760px){.disk-summary{grid-template-columns:1fr}.disk-columns{grid-template-columns:1fr}.disk-toolbar{align-items:stretch;flex-direction:column}.disk-toolbar select{width:100%}}
+
+.deleted-file-list{display:grid;gap:4px;max-height:180px;overflow:auto;margin-top:8px;color:#91a0b7;font-size:9px;overflow-wrap:anywhere}.history-row details{margin-top:7px}.history-row summary{color:#b9aaff;font-size:9px;cursor:pointer}
