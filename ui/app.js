@@ -121,6 +121,7 @@ document.querySelectorAll(
 
 let isScanning = false;
 let isQuickScanning = false;
+let simpleScanPending = false;
 
 scanButton.addEventListener(
     "click",
@@ -382,7 +383,8 @@ function handleScanResult(data)
             : "Ничего лишнего не найдено";
 
     resetScanState(summary.totalFiles > 0);
-    if (quickCleanButton) quickCleanButton.disabled = summary.totalFiles === 0;
+    if (quickCleanButton) quickCleanButton.disabled = !simpleScanPending || summary.totalFiles === 0;
+    simpleScanPending = false;
     renderDownloadsPreview(latestScanResults);
 }
 
@@ -753,6 +755,7 @@ if (quickScanButton)
                 "Ищем безопасный мусор на компьютере...";
 
             quickScanButton.disabled = true;
+            simpleScanPending = true;
 
             if (quickCleanButton)
                 quickCleanButton.disabled = true;
@@ -771,6 +774,16 @@ if (quickScanButton)
         }
     );
 }
+
+["simpleRecycleBin", "simpleDownloads"].forEach(id => {
+    document.getElementById(id)?.addEventListener("change", () => {
+        if (quickCleanButton) quickCleanButton.disabled = true;
+        latestScanResults = [];
+        const panel = document.getElementById("downloadsPreview");
+        if (panel) panel.hidden = true;
+        message.textContent = "Настройки изменены. Запустите проверку повторно.";
+    });
+});
 
 if (quickCleanButton)
 {
