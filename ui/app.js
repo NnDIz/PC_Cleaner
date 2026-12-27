@@ -403,6 +403,17 @@ function handleScanResult(data)
     if (quickCleanButton) quickCleanButton.disabled = !simpleScanPending || summary.totalFiles === 0;
     simpleScanPending = false;
     renderDownloadsPreview(latestScanResults);
+    const recycleResult = latestScanResults.find(row => row && row.category === "recycleBin");
+    const downloadsResult = latestScanResults.find(row => row && row.category === "downloads");
+    const recycleInfo = document.getElementById("simpleRecycleBinInfo");
+    const downloadsInfo = document.getElementById("simpleDownloadsInfo");
+    if (recycleInfo) recycleInfo.textContent = recycleResult
+        ? (Number(recycleResult.files)||0).toLocaleString("ru-RU") + " элементов · " + formatBytes(recycleResult.size)
+        : "Включите галочку, чтобы проверить корзину";
+    if (downloadsInfo) downloadsInfo.textContent = downloadsResult
+        ? (Number(downloadsResult.files)||0).toLocaleString("ru-RU") + " файлов · " + formatBytes(downloadsResult.size)
+        : "Включите галочку, чтобы проверить папку";
+
 }
 
 
