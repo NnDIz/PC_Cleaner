@@ -40,6 +40,7 @@ struct CleanupResult
     std::uintmax_t freed = 0;
     std::uint64_t deleted = 0;
     std::uint64_t skipped = 0;
+    std::vector<std::filesystem::path> deletedPaths;
 };
 
 using CleanProgressCallback = std::function<void(
