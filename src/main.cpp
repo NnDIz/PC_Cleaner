@@ -1306,7 +1306,7 @@ void HandleWebMessage(
     }
     if (command == "scandrive")
     {
-        StartDriveScan(Utf8ToWide(requestedPath), msg.find("\\\"includeHidden\\\":false") == std::string::npos);
+        StartDriveScan(Utf8ToWide(requestedPath), msg.find("\"includeHidden\":false") == std::string::npos);
         return;
     }
 
