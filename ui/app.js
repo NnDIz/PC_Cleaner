@@ -539,12 +539,12 @@ function renderDiagnostics(data) {
     const memory = document.getElementById("diagMemory");
     const disk = document.getElementById("diagDisk");
     if (cpu) cpu.textContent = Number(data.cpu).toFixed(1) + "%";
-    if (memory) memory.textContent = Number(data.memory).toFixed(0) + "%";
-    if (disk) disk.textContent = data.diskTotal ? (100 * Number(data.diskUsed) / Number(data.diskTotal)).toFixed(0) + "%" : "—";
+    if (memory) memory.textContent = data.memoryAvailable === false ? "—" : Number(data.memory).toFixed(0) + "%";
+    if (disk) disk.textContent = data.diskAvailable === false || !data.diskTotal ? "—" : (100 * Number(data.diskUsed) / Number(data.diskTotal)).toFixed(0) + "%";
     const memDetail = document.getElementById("diagMemoryDetail");
     const diskDetail = document.getElementById("diagDiskDetail");
-    if (memDetail) memDetail.textContent = formatDiagnosticBytes(data.memoryUsed) + " из " + formatDiagnosticBytes(data.memoryTotal);
-    if (diskDetail) diskDetail.textContent = formatDiagnosticBytes(data.diskUsed) + " из " + formatDiagnosticBytes(data.diskTotal) + " занято на C:";
+    if (memDetail) memDetail.textContent = data.memoryAvailable === false ? "Не удалось получить данные RAM" : formatDiagnosticBytes(data.memoryUsed) + " из " + formatDiagnosticBytes(data.memoryTotal);
+    if (diskDetail) diskDetail.textContent = data.diskAvailable === false ? "Не удалось получить данные системного диска" : formatDiagnosticBytes(data.diskUsed) + " из " + formatDiagnosticBytes(data.diskTotal) + " занято на " + (data.diskDrive || "системном диске");
     const alert = document.getElementById("diagCpuAlert");
     if (alert) {
         alert.hidden = !(data.hiddenLoad);
