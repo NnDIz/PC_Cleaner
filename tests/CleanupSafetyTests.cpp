@@ -18,7 +18,7 @@ int main()
 
     check(CleanupSafety::IsProtectedSystemPath(fs::path(L"C:\\Windows\\System32")), "Windows system directory is protected");
     check(CleanupSafety::IsProtectedSystemPath(fs::path(L"C:\\Program Files\\Example")), "Program Files is protected");
-    check(CleanupSafety::IsProtectedSystemPath(fs::path(L"C:\\Users\\Tester\\AppData\\Roaming\\AppData")), "application data path is protected");
+    check(CleanupSafety::IsProtectedSystemPath(fs::path(L"C:\\Users\\Tester\\AppData\\Roaming")), "application data path is protected");
     check(!CleanupSafety::IsProtectedSystemPath(fs::path(L"C:\\Users\\Tester\\Documents")), "ordinary Documents folder is not classified as a system folder");
 
     const fs::path temp(L"C:\\Users\\Tester\\AppData\\Local\\Temp");
