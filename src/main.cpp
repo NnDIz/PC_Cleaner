@@ -1557,6 +1557,9 @@ int WINAPI wWinMain(
     int nCmdShow
 )
 {
+    // Per-monitor v2 prevents Windows bitmap-scaling the WebView and softening text.
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
     HRESULT hr =
         CoInitializeEx(
             nullptr,
