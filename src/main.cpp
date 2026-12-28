@@ -199,7 +199,7 @@ std::string JsonUnescape(const std::string& value)
     result.reserve(value.size());
     for (size_t i = 0; i < value.size(); ++i)
     {
-        if (value[i] != '\\\\' || i + 1 >= value.size())
+        if (value[i] != '\\' || i + 1 >= value.size())
         {
             result += value[i];
             continue;
@@ -207,12 +207,12 @@ std::string JsonUnescape(const std::string& value)
         const char escaped = value[++i];
         switch (escaped)
         {
-        case '\\\\': result += '\\\\'; break;
+        case '\\': result += '\\'; break;
         case '"': result += '"'; break;
         case '/': result += '/'; break;
-        case 'n': result += '\\n'; break;
-        case 'r': result += '\\r'; break;
-        case 't': result += '\\t'; break;
+        case 'n': result += '\n'; break;
+        case 'r': result += '\r'; break;
+        case 't': result += '\t'; break;
         default: result += escaped; break;
         }
     }
