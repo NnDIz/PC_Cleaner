@@ -525,6 +525,61 @@ function handleCleanResult(data)
 }
 
 
+function formatDiagnosticBytes(value) {
+    const n = Number(value) || 0;
+    if (n <= 0) return "0 Б";
+    const units = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+    let v = n, i = 0;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    return v.toFixed(i === 0 ? 0 : 1) + " " + units[i];
+}
+
+function renderDiagnostics(data) {
+    const cpu = document.getElementById("diagCpu");
+    const memory = document.getElementById("diagMemory");
+    const disk = document.getElementById("diagDisk");
+    if (cpu) cpu.textContent = Number(data.cpu).toFixed(1) + "%";
+    if (memory) memory.textContent = Number(data.memory).toFixed(0) + "%";
+    if (disk) disk.textContent = data.diskTotal ? (100 * Number(data.diskUsed) / Number(data.diskTotal)).toFixed(0) + "%" : "—";
+    const memDetail = document.getElementById("diagMemoryDetail");
+    const diskDetail = document.getElementById("diagDiskDetail");
+    if (memDetail) memDetail.textContent = formatDiagnosticBytes(data.memoryUsed) + " из " + formatDiagnosticBytes(data.memoryTotal);
+    if (diskDetail) diskDetail.textContent = formatDiagnosticBytes(data.diskUsed) + " из " + formatDiagnosticBytes(data.diskTotal) + " занято на C:";
+    const alert = document.getElementById("diagCpuAlert");
+    if (alert) {
+        alert.hidden = !(data.hiddenLoad);
+        alert.textContent = "Высокая загрузка CPU не объясняется видимыми процессами. Примерно " + Number(data.unattributedCpu).toFixed(1) + "% общей нагрузки не удалось сопоставить обычным процессам. Возможные направления: ядро Windows, драйверы, аппаратные прерывания или защищённые процессы. Это подсказка для дальнейшей проверки, а не подтверждённая причина.";
+    }
+    const list = document.getElementById("diagProcesses");
+    if (list) {
+        list.replaceChildren();
+        const processes = Array.isArray(data.processes) ? data.processes : [];
+        if (!processes.length) {
+            const empty = document.createElement("div"); empty.className = "activity-empty"; empty.textContent = "За интервал измерения заметной нагрузки отдельных процессов не обнаружено."; list.append(empty);
+        }
+        for (const process of processes) {
+            const row = document.createElement("div"); row.className = "diagnostic-process";
+            const name = document.createElement("div"); name.className = "diagnostic-process-name";
+            const title = document.createElement("strong"); title.textContent = process.name || "Неизвестный процесс";
+            const pid = document.createElement("small"); pid.textContent = "PID " + process.pid;
+            name.append(title, pid);
+            const value = document.createElement("b"); value.textContent = Number(process.cpu).toFixed(1) + "%";
+            const bar = document.createElement("div"); bar.className = "diag-bar";
+            const fill = document.createElement("i"); fill.style.width = Math.max(0, Math.min(100, Number(process.cpu))) + "%"; bar.append(fill);
+            row.append(name, value, bar); list.append(row);
+        }
+    }
+    const status = document.getElementById("diagnosticsStatus");
+    if (status) status.textContent = "Проверка завершена · " + new Date().toLocaleTimeString("ru-RU");
+}
+
+document.getElementById("runDiagnosticsButton")?.addEventListener("click", () => {
+    if (!lockOperation("diagnostics")) return;
+    const status = document.getElementById("diagnosticsStatus");
+    if (status) status.textContent = "Собираем системные показатели (около 1 секунды)…";
+    window.chrome.webview.postMessage(JSON.stringify({ type: "runDiagnostics" }));
+});
+
 window.chrome.webview.addEventListener(
     "message",
     event =>
@@ -538,6 +593,17 @@ window.chrome.webview.addEventListener(
 
             switch (data.type)
             {
+            case "diagnosticsStarted":
+                { const status = document.getElementById("diagnosticsStatus"); if (status) status.textContent = "Измеряем нагрузку…"; }
+                break;
+            case "diagnosticsResult":
+                unlockOperation();
+                renderDiagnostics(data);
+                break;
+            case "diagnosticsError":
+                unlockOperation();
+                { const status = document.getElementById("diagnosticsStatus"); if (status) status.textContent = data.message || "Не удалось выполнить диагностику"; }
+                break;
             case "scanStarted":
 
                 status.textContent =
@@ -916,15 +982,18 @@ function setWorkspaceMode(mode)
 {
     const advanced = mode === "advanced";
     const disk = mode === "disk";
+    const diagnostics = mode === "diagnostics";
     const settings = mode === "settings";
     const overviewPanel = document.getElementById("overviewPanel");
     const advancedPanel = document.getElementById("advancedPanel");
     const diskPanel = document.getElementById("diskPanel");
     const settingsPanel = document.getElementById("settingsPanel");
+    const diagnosticsPanel = document.getElementById("diagnosticsPanel");
     const simpleButton = document.getElementById("simpleModeToggle");
     const advancedButton = document.getElementById("advancedModeToggle");
     const diskButton = document.getElementById("diskAnalyzerToggle");
     const settingsButton = document.getElementById("settingsModeToggle");
+    const diagnosticsButton = document.getElementById("diagnosticsToggle");
     const pageTitle = document.getElementById("pageTitle");
     const pageDescription = document.getElementById("pageDescription");
 
@@ -932,18 +1001,23 @@ function setWorkspaceMode(mode)
     advancedPanel.hidden = !advanced;
     if (diskPanel) diskPanel.hidden = !disk;
     if (settingsPanel) settingsPanel.hidden = !settings;
+    if (diagnosticsPanel) diagnosticsPanel.hidden = !diagnostics;
     simpleButton.classList.toggle("active", !advanced && !disk && !settings);
     advancedButton.classList.toggle("active", advanced);
     if (diskButton) diskButton.classList.toggle("active", disk);
     if (settingsButton) settingsButton.classList.toggle("active", settings);
+    if (diagnosticsButton) diagnosticsButton.classList.toggle("active", diagnostics);
     simpleButton.toggleAttribute("aria-current", !advanced && !disk && !settings);
     advancedButton.toggleAttribute("aria-current", advanced);
     if (diskButton) diskButton.toggleAttribute("aria-current", disk);
     if (settingsButton) settingsButton.toggleAttribute("aria-current", settings);
+    if (diagnosticsButton) diagnosticsButton.toggleAttribute("aria-current", diagnostics);
 
-    pageTitle.textContent = settings ? "Настройки" : disk ? "Анализатор дисков" : advanced ? "Глубокая очистка" : "Общая очистка";
+    pageTitle.textContent = settings ? "Настройки" : diagnostics ? "Диагностика ПК" : disk ? "Анализатор дисков" : advanced ? "Глубокая очистка" : "Общая очистка";
     pageDescription.textContent = settings
         ? "Настройте внешний вид программы под себя."
+        : diagnostics
+            ? "Найдём, что нагружает компьютер, и проверим, объясняют ли процессы общую загрузку."
         : disk
             ? "Изучайте, чем занято пространство на дисках и отдельных папках."
             : advanced
@@ -955,6 +1029,7 @@ document.getElementById("simpleModeToggle")?.addEventListener("click", () => set
 document.getElementById("advancedModeToggle")?.addEventListener("click", () => setWorkspaceMode("advanced"));
 document.getElementById("diskAnalyzerToggle")?.addEventListener("click", () => { setWorkspaceMode("disk"); window.chrome.webview.postMessage(JSON.stringify({type:"getDrives"})); });
 document.getElementById("settingsModeToggle")?.addEventListener("click", () => setWorkspaceMode("settings"));
+document.getElementById("diagnosticsToggle")?.addEventListener("click", () => setWorkspaceMode("diagnostics"));
 document.getElementById("openAdvancedButton")?.addEventListener("click", () => setWorkspaceMode("advanced"));
 
 setWorkspaceMode("simple");
