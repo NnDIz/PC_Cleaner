@@ -137,6 +137,48 @@ let isScanning = false;
 let isQuickScanning = false;
 let simpleScanPending = false;
 
+// Serialize UI actions across simple cleanup, deep cleanup and disk analysis.
+// The native operation gate remains the final safety boundary.
+let activeOperation = null;
+let savedOperationControls = null;
+
+function lockOperation(kind)
+{
+    if (activeOperation)
+        return false;
+
+    activeOperation = kind;
+    savedOperationControls = [...document.querySelectorAll("button, input, select, textarea")]
+        .map(control => ({ control, disabled: control.disabled }));
+
+    for (const { control } of savedOperationControls)
+        control.disabled = true;
+
+    // Deep scanning remains cancellable.
+    if (kind === "deep-scan")
+    {
+        scanButton.disabled = false;
+        scanButton.textContent = "Отменить";
+    }
+
+    return true;
+}
+
+function unlockOperation()
+{
+    if (!savedOperationControls)
+    {
+        activeOperation = null;
+        return;
+    }
+
+    for (const { control, disabled } of savedOperationControls)
+        control.disabled = disabled;
+
+    savedOperationControls = null;
+    activeOperation = null;
+}
+
 scanButton.addEventListener(
     "click",
     () =>
@@ -196,6 +238,9 @@ scanButton.addEventListener(
             return;
         }
 
+        if (!lockOperation("deep-scan"))
+            return;
+
         window.chrome.webview.postMessage(
             "scan:" +
             selected.join(",")
@@ -237,6 +282,9 @@ cleanButton.addEventListener(
                 (selected.includes("12") ? "Будет удалено файлов из «Загрузок»: " + downloadCount + ". " : "") + "Продолжить?";
             if (!window.confirm(warning)) return;
         }
+        if (!lockOperation("deep-clean"))
+            return;
+
         window.chrome.webview.postMessage(
             "clean:" +
             selected.join(",")
@@ -528,6 +576,7 @@ window.chrome.webview.addEventListener(
 
 
             case "scanCancelled":
+                unlockOperation();
 
                 status.textContent =
                     "Сканирование отменено";
@@ -542,6 +591,7 @@ window.chrome.webview.addEventListener(
                 break;
 
             case "scanResult":
+                unlockOperation();
 
                 handleScanResult(
                     data
@@ -589,6 +639,7 @@ window.chrome.webview.addEventListener(
             break;
 
         case "quickScanResult":
+                unlockOperation();
             isQuickScanning = false;
 
             if (quickScanButton)
@@ -617,6 +668,7 @@ window.chrome.webview.addEventListener(
             break;
 
         case "quickScanCancelled":
+                unlockOperation();
             isQuickScanning = false;
 
             if (quickScanButton)
@@ -654,12 +706,14 @@ window.chrome.webview.addEventListener(
                 break;
 
             case "quickCleanResult":
+                unlockOperation();
 
                 handleQuickCleanResult(data);
 
                 break;
 
             case "cleanResult":
+                unlockOperation();
 
                 handleCleanResult(
                     data
@@ -668,6 +722,7 @@ window.chrome.webview.addEventListener(
                 break;
 
             case "error":
+                unlockOperation();
 
                 message.textContent =
                     data.message || "Не удалось выполнить операцию.";
@@ -802,6 +857,8 @@ if (quickScanButton)
             const selected = ["0", "1"];
             if (document.getElementById("simpleRecycleBin")?.checked) selected.push("11");
             if (document.getElementById("simpleDownloads")?.checked) selected.push("12");
+            if (!lockOperation("quick-scan"))
+                return;
             window.chrome.webview.postMessage("scan:" + selected.join(","));
         }
     );
@@ -839,6 +896,8 @@ if (quickCleanButton)
             const downloadCount = latestScanResults.filter(row => row && row.category === "downloads").reduce((n,row) => n + (Number(row.files)||0), 0);
             const warning = "Будут удалены найденные временные файлы" + (recycle ? ", вся корзина" : "") + (downloads ? " и выбранные файлы из папки «Загрузки» (" + downloadCount + " элементов)" : "") + ". Продолжить?";
             if (!window.confirm(warning)) { quickCleanButton.disabled = false; return; }
+            if (!lockOperation("quick-clean"))
+                return;
             window.chrome.webview.postMessage("clean:" + selected.join(","));
         }
     );
