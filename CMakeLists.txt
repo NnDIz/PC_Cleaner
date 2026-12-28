@@ -36,6 +36,8 @@ add_executable(PC_Cleaner WIN32
     src/Cleaner.h
     src/UpdateManager.cpp
     src/UpdateManager.h
+    src/Diagnostics.cpp
+    src/Diagnostics.h
 )
 
 target_compile_definitions(PC_Cleaner PRIVATE
