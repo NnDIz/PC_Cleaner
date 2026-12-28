@@ -77,20 +77,17 @@ std::map<DWORD, ProcessTimes> ReadProcesses()
 
 std::string EscapeJson(const std::wstring& value)
 {
+    if (value.empty()) return {};
+    const int size = WideCharToMultiByte(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), nullptr, 0, nullptr, nullptr);
+    if (size <= 0) return {};
+    std::string utf8(static_cast<std::size_t>(size), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, value.data(), static_cast<int>(value.size()), utf8.data(), size, nullptr, nullptr);
     std::string out;
-    for (wchar_t ch : value)
+    for (char ch : utf8)
     {
-        if (ch == L'"' || ch == L'\\')
-        {
-            out += '\\';
-            out += static_cast<char>(ch);
-        }
-        else if (ch >= 32 && ch <= 126)
-            out += static_cast<char>(ch);
-        else if (ch < 128)
-            out += '?';
-        else
-            out += '?';
+        if (ch == '"' || ch == '\\') { out += '\\'; out += ch; }
+        else if (static_cast<unsigned char>(ch) < 32) out += ' ';
+        else out += ch;
     }
     return out;
 }
@@ -105,7 +102,6 @@ std::string RunSystemDiagnostics()
 {
     CpuTimes cpuBefore{}, cpuAfter{};
     const auto processesBefore = ReadProcesses();
-    const auto memoryBefore = GetTickCount64();
 
     if (!ReadCpuTimes(cpuBefore))
         return R"({"type":"diagnosticsError","message":"Windows не предоставила счётчики загрузки процессора."})";
@@ -123,7 +119,6 @@ std::string RunSystemDiagnostics()
     SYSTEM_INFO systemInfo{};
     GetSystemInfo(&systemInfo);
     const DWORD logicalCpus = std::max<DWORD>(1, systemInfo.dwNumberOfProcessors);
-    const double wallTime100ns = static_cast<double>(elapsed) / logicalCpus;
 
     struct HotProcess { DWORD pid; std::wstring name; double cpu; };
     std::vector<HotProcess> hot;
@@ -133,8 +128,8 @@ std::string RunSystemDiagnostics()
         const auto previous = processesBefore.find(item.first);
         if (previous == processesBefore.end() || item.second.total < previous->second.total)
             continue;
-        const double usage = wallTime100ns > 0
-            ? 100.0 * static_cast<double>(item.second.total - previous->second.total) / wallTime100ns
+        const double usage = elapsed > 0
+            ? 100.0 * static_cast<double>(item.second.total - previous->second.total) / static_cast<double>(elapsed)
             : 0.0;
         if (usage > 0.1)
         {
