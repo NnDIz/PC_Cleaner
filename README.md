@@ -34,7 +34,7 @@ The read-only analyzer can inspect an entire logical drive or a folder chosen by
 
 The interface supports locally saved accent-color presets, compact/comfortable density and reduced motion. The overview progress rings are interactive shortcuts that start a fresh safe scan; they never trigger deletion.
 
-## Deep cleanup
+### Deep cleanup
 
 The advanced mode lets the user select individual categories and review category-level sizes before cleaning. The Recycle Bin is available only in this mode and should be treated as destructive: its contents are not recoverable through the Recycle Bin after it is emptied.
 
