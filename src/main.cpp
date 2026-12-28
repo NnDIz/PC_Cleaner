@@ -6,6 +6,7 @@
 #include "Cleaner.h"
 #include "CleanupSafety.h"
 #include "UpdateManager.h"
+#include "Diagnostics.h"
 #include <regex>
 
 #include <atomic>
@@ -1320,6 +1321,19 @@ void HandleWebMessage(
         QueueWebMessage(
             R"({"type":"error","message":"Выбраны некорректные категории. Обновите интерфейс и повторите попытку."})"
         );
+        return;
+    }
+
+    // --------------------------------------------------------
+    // SYSTEM DIAGNOSTICS
+    if (command == "rundiagnostics" || command == "diagnostics")
+    {
+        LaunchOperation([]()
+        {
+            QueueWebMessage(R"({"type":"diagnosticsStarted"})");
+            const std::string result = RunSystemDiagnostics();
+            if (!g_closing) QueueWebMessage(result);
+        });
         return;
     }
 
