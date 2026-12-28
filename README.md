@@ -30,6 +30,12 @@ The browser scan targets only known cache directories (Cache, Code Cache and GPU
 
 The read-only analyzer can inspect an entire logical drive or a folder chosen by the user. Hidden and system-attributed folders are included by default; the option can be disabled. It skips inaccessible entries and reparse points, reports the largest folders and files, and supports cancellation. Known Windows, Program Files, ProgramData, recovery, driver-store and user AppData locations are labelled with their purpose. These locations are informational only and are not exposed as deletion targets by the analyzer.
 
+### System diagnostics
+
+The read-only diagnostics page measures overall CPU load across a sampling interval, compares process CPU-time deltas, reports physical-memory usage, and checks free space on the Windows system drive. It lists the busiest readable processes and flags cases where high total CPU load is not explained by the processes that could be queried.
+
+An unexplained CPU remainder is a heuristic, not a diagnosis. It can point toward kernel work, drivers, interrupts, protected processes or measurement limits; it does not identify a faulty driver. The page does not change Windows settings, stop processes, disable drivers or perform repairs. Temperature sensors and detailed ETW/DPC/ISR tracing are not included yet.
+
 ## Appearance settings
 
 The interface supports locally saved accent-color presets, compact/comfortable density and reduced motion. The overview progress rings are interactive shortcuts that start a fresh safe scan; they never trigger deletion.

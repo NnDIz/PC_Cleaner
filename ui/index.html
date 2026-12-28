@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="dark">
     <title>PC Cleaner</title>
     <link rel="stylesheet" href="style.css">
-    <link rel="stylesheet" href="premium.css">
+    <link rel="stylesheet" href="premium.css">\n    <link rel="stylesheet" href="diagnostics.css">
 </head>
 <body>
 <div class="app">
@@ -27,6 +27,7 @@
                 <span class="nav-icon">⌂</span><span>Обзор</span>
             </button>
             <button class="nav-item" id="diskAnalyzerToggle" type="button"><span class="nav-icon">◫</span><span>Анализатор дисков</span></button>
+            <button class="nav-item" id="diagnosticsToggle" type="button"><span class="nav-icon">⌁</span><span>Диагностика ПК</span></button>
             <button class="nav-item" id="settingsModeToggle" type="button"><span class="nav-icon">⚙</span><span>Настройки</span></button>
             <button class="nav-item" id="advancedModeToggle" type="button">
                 <span class="nav-icon">⌘</span><span>Глубокая очистка</span>
@@ -152,6 +153,19 @@
             <p class="safe-note"><span>i</span> Сканер читает метаданные, включая скрытые папки по умолчанию. Недоступные элементы и символические ссылки пропускаются. Системные каталоги можно изучать, но они помечаются как защищённые. Анализатор ничего не удаляет.</p>
         </section>
 
+
+        <section id="diagnosticsPanel" class="mode-panel diagnostics-panel" hidden>
+            <div class="advanced-intro"><div><div class="eyebrow">СОСТОЯНИЕ WINDOWS</div><h2>Диагностика компьютера</h2><p>Снимаем два системных показания с интервалом, чтобы найти реальную нагрузку, а не случайный всплеск.</p></div><div class="advanced-label">АНАЛИЗ · ТОЛЬКО ЧТЕНИЕ</div></div>
+            <div class="diagnostics-actions"><button class="primary-button" id="runDiagnosticsButton" type="button">Запустить диагностику</button><span id="diagnosticsStatus" aria-live="polite">Ожидание проверки</span></div>
+            <div class="diagnostics-metrics">
+                <article class="diagnostic-metric"><small>Загрузка CPU</small><strong id="diagCpu">—</strong><span>Общая загрузка процессора</span></article>
+                <article class="diagnostic-metric"><small>Оперативная память</small><strong id="diagMemory">—</strong><span id="diagMemoryDetail">Использование RAM</span></article>
+                <article class="diagnostic-metric"><small>Системный диск</small><strong id="diagDisk">—</strong><span id="diagDiskDetail">Использование системного диска</span></article>
+            </div>
+            <div id="diagCpuAlert" class="diagnostics-alert" hidden></div>
+            <div class="diagnostics-process-section"><div class="section-header"><div><h3>Процессы с наибольшей нагрузкой</h3><p>Значения рассчитаны по изменению CPU time за интервал измерения.</p></div></div><div id="diagProcesses" class="diagnostics-processes"><div class="activity-empty">Запустите диагностику, чтобы получить список.</div></div></div>
+            <p class="safe-note"><span>i</span> Если общая загрузка высокая, а обычные процессы её не объясняют, возможна нагрузка ядра Windows, драйверов или аппаратных прерываний. Это не диагноз неисправности: для уточнения нужны дополнительные системные журналы и проверка драйверов. Диагностика ничего не меняет в системе.</p>
+        </section>
         <section id="settingsPanel" class="mode-panel settings-panel" hidden>
             <div class="advanced-intro"><div><div class="eyebrow">ПЕРСОНАЛИЗАЦИЯ</div><h2>Настройки интерфейса</h2><p>Настрой внешний вид PC Cleaner. Изменения сохраняются на этом компьютере.</p></div><div class="advanced-label">ЛИЧНОЕ</div></div>
             <div class="settings-section">

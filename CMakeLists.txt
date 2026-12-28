@@ -36,7 +36,13 @@ add_executable(PC_Cleaner WIN32
     src/Cleaner.h
     src/UpdateManager.cpp
     src/UpdateManager.h
+    src/Diagnostics.cpp
+    src/Diagnostics.h
 )
+
+if(MSVC)
+    target_compile_options(PC_Cleaner PRIVATE /utf-8)
+endif()
 
 target_compile_definitions(PC_Cleaner PRIVATE
     PC_CLEANER_VERSION="${PC_CLEANER_VERSION}"
