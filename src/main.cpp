@@ -1,8 +1,10 @@
 ﻿#include <windows.h>
+#include <shlobj.h>
 #include <wrl.h>
 #include <WebView2.h>
 
 #include "Cleaner.h"
+#include "CleanupSafety.h"
 #include "UpdateManager.h"
 #include <regex>
 
@@ -38,6 +40,7 @@ Cleaner g_quickCleaner;
 
 std::atomic<bool> g_closing{ false };
 std::atomic<bool> g_operationInProgress{ false };
+std::atomic<bool> g_diskScanCancelled{ false };
 std::mutex g_workersMutex;
 
 struct ManagedWorker
@@ -187,6 +190,32 @@ std::string JsonEscape(
         }
     }
 
+    return result;
+}
+
+std::string JsonUnescape(const std::string& value)
+{
+    std::string result;
+    result.reserve(value.size());
+    for (size_t i = 0; i < value.size(); ++i)
+    {
+        if (value[i] != '\\' || i + 1 >= value.size())
+        {
+            result += value[i];
+            continue;
+        }
+        const char escaped = value[++i];
+        switch (escaped)
+        {
+        case '\\': result += '\\'; break;
+        case '"': result += '"'; break;
+        case '/': result += '/'; break;
+        case 'n': result += '\n'; break;
+        case 'r': result += '\r'; break;
+        case 't': result += '\t'; break;
+        default: result += escaped; break;
+        }
+    }
     return result;
 }
 
@@ -920,23 +949,44 @@ std::string GetDrivesJson()
     return json.str();
 }
 
-void StartDriveScan(const std::wstring& requestedRoot)
+std::wstring BrowseForFolder(HWND owner)
+{
+    BROWSEINFOW info{};
+    info.hwndOwner = owner;
+    info.lpszTitle = L"Выберите папку для анализа";
+    info.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_EDITBOX;
+    PIDLIST_ABSOLUTE selected = SHBrowseForFolderW(&info);
+    if (!selected)
+        return {};
+
+    wchar_t path[MAX_PATH]{};
+    const bool ok = SHGetPathFromIDListW(selected, path) != FALSE;
+    CoTaskMemFree(selected);
+    return ok ? std::wstring(path) : std::wstring{};
+}
+
+void StartDriveScan(const std::wstring& requestedRoot, bool includeHidden = true)
 {
     if (g_closing) return;
-    if (requestedRoot.size() != 2 || requestedRoot[1] != L':')
+    std::wstring normalizedRequest = requestedRoot;
+    if (normalizedRequest.size() == 2 && normalizedRequest[1] == L':')
+        normalizedRequest += L"\\";
+    std::filesystem::path root(normalizedRequest);
+    std::error_code rootError;
+    const DWORD attributes = GetFileAttributesW(root.c_str());
+    if (root.empty() || !root.is_absolute() ||
+        attributes == INVALID_FILE_ATTRIBUTES ||
+        (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 ||
+        (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 ||
+        !std::filesystem::is_directory(root, rootError) || rootError)
     {
-        QueueWebMessage(R"({"type":"error","message":"Выберите корень доступного диска."})");
+        QueueWebMessage(R"({"type":"error","message":"Выберите доступную обычную папку или диск. Символические ссылки в качестве корня не поддерживаются."})");
         return;
     }
-    std::filesystem::path root = requestedRoot + L"\\";
     root = root.lexically_normal();
-    if (GetDriveTypeW(root.c_str()) == DRIVE_NO_ROOT_DIR)
-    {
-        QueueWebMessage(R"({"type":"error","message":"Выбранный диск недоступен."})");
-        return;
-    }
 
-    LaunchOperation([root]()
+    g_diskScanCancelled.store(false);
+    LaunchOperation([root, includeHidden]()
     {
         QueueWebMessage(R"({"type":"driveScanStarted"})");
         struct FileEntry { std::filesystem::path path; std::uintmax_t size = 0; };
@@ -947,12 +997,30 @@ void StartDriveScan(const std::wstring& requestedRoot)
         std::error_code ec;
         std::filesystem::recursive_directory_iterator it(
             root, std::filesystem::directory_options::skip_permission_denied, ec), end;
-        while (it != end && !g_closing)
+        while (it != end && !g_closing && !g_diskScanCancelled.load())
         {
             if (ec) { ec.clear(); it.increment(ec); continue; }
             const auto entry = *it;
+            const DWORD itemAttributes = GetFileAttributesW(entry.path().c_str());
+            if (itemAttributes == INVALID_FILE_ATTRIBUTES)
+            {
+                it.increment(ec);
+                continue;
+            }
+            const bool hiddenOrSystem =
+                (itemAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)) != 0;
+            if (!includeHidden && hiddenOrSystem)
+            {
+                std::error_code dirEc;
+                if (entry.is_directory(dirEc))
+                    it.disable_recursion_pending();
+                it.increment(ec);
+                continue;
+            }
+
             std::error_code typeEc;
-            if (entry.is_symlink(typeEc))
+            if (entry.is_symlink(typeEc) ||
+                (itemAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
             {
                 it.disable_recursion_pending();
                 it.increment(ec);
@@ -995,6 +1063,13 @@ void StartDriveScan(const std::wstring& requestedRoot)
             }
             it.increment(ec);
         }
+
+        if (g_diskScanCancelled.load())
+        {
+            QueueWebMessage(R"({"type":"driveScanCancelled"})");
+            return;
+        }
+
         std::sort(largestFiles.begin(), largestFiles.end(),
             [](const FileEntry& a, const FileEntry& b){ return a.size > b.size; });
         std::vector<std::pair<std::wstring,std::uintmax_t>> folders(folderSizes.begin(), folderSizes.end());
@@ -1006,8 +1081,13 @@ void StartDriveScan(const std::wstring& requestedRoot)
         for (size_t i=0; i<folders.size() && i<100; ++i)
         {
             if(i) json << ",";
+            const auto absoluteFolder = folders[i].first == L"(Файлы в корне)"
+                ? root : root / std::filesystem::path(folders[i].first);
+            const auto purpose = CleanupSafety::ProtectedSystemFolderPurpose(absoluteFolder);
             json << "{\"name\":\"" << JsonEscape(WideToUtf8(folders[i].first))
-                 << "\",\"bytes\":" << folders[i].second << "}";
+                 << "\",\"bytes\":" << folders[i].second
+                 << ",\"protected\":" << (purpose.empty() ? "false" : "true")
+                 << ",\"purpose\":\"" << JsonEscape(WideToUtf8(purpose)) << "\"}";
         }
         json << "],\"largestFiles\":[";
         for (size_t i=0; i<largestFiles.size() && i<100; ++i)
@@ -1192,7 +1272,7 @@ void HandleWebMessage(
 
         if (command.empty())
             command = Extract("command");
-        requestedPath = Extract("path");
+        requestedPath = JsonUnescape(Extract("path"));
     }
 
     // --------------------------------------------------------
@@ -1207,6 +1287,18 @@ void HandleWebMessage(
                     static_cast<unsigned char>(c)
                 )
             );
+    }
+
+    // A single native operation gate protects the entire application.
+    // UI disabling is convenience only; this guard also rejects forged or stale WebView commands.
+    if (g_operationInProgress.load() &&
+        command != "cancelscan" &&
+        command != "canceldiskscan")
+    {
+        QueueWebMessage(
+            R"({"type":"error","message":"Сейчас выполняется другая операция. Дождитесь её завершения или остановите сканирование."})"
+        );
+        return;
     }
 
     // --------------------------------------------------------
@@ -1233,6 +1325,21 @@ void HandleWebMessage(
 
     // --------------------------------------------------------
     // DRIVE ANALYZER
+    if (command == "pickfolder")
+    {
+        const std::wstring selected = BrowseForFolder(g_hWnd);
+        if (selected.empty())
+            SendMessageToWeb(R"({"type":"folderPickCancelled"})");
+        else
+            SendMessageToWeb("{\"type\":\"folderPicked\",\"path\":\"" +
+                JsonEscape(WideToUtf8(selected)) + "\"}");
+        return;
+    }
+    if (command == "canceldiskscan")
+    {
+        g_diskScanCancelled.store(true);
+        return;
+    }
     if (command == "getdrives")
     {
         QueueWebMessage(GetDrivesJson());
@@ -1240,7 +1347,7 @@ void HandleWebMessage(
     }
     if (command == "scandrive")
     {
-        StartDriveScan(Utf8ToWide(requestedPath));
+        StartDriveScan(Utf8ToWide(requestedPath), msg.find("\"includeHidden\":false") == std::string::npos);
         return;
     }
 

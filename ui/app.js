@@ -26,7 +26,7 @@ if (heroProgressValue && percent) {
         heroProgressValue.textContent = percent.textContent;
         const value = Math.max(0, Math.min(100, Number.parseInt(percent.textContent, 10) || 0));
         if (heroProgressRing) {
-            heroProgressRing.style.background = `conic-gradient(from 25deg, #9b87ff ${value * 3.6}deg, rgba(255,255,255,.06) ${value * 3.6}deg)`;
+            heroProgressRing.style.background = `conic-gradient(from 25deg, var(--accent) ${value * 3.6}deg, rgba(255,255,255,.06) ${value * 3.6}deg)`;
         }
     };
     new MutationObserver(mirrorProgress).observe(percent, { childList: true, characterData: true, subtree: true });
@@ -159,6 +159,11 @@ function lockOperation(kind)
     {
         scanButton.disabled = false;
         scanButton.textContent = "Отменить";
+    }
+    if (kind === "disk-scan")
+    {
+        const cancel = document.getElementById("cancelDiskScanButton");
+        if (cancel) cancel.disabled = false;
     }
 
     return true;
@@ -911,36 +916,45 @@ function setWorkspaceMode(mode)
 {
     const advanced = mode === "advanced";
     const disk = mode === "disk";
+    const settings = mode === "settings";
     const overviewPanel = document.getElementById("overviewPanel");
     const advancedPanel = document.getElementById("advancedPanel");
     const diskPanel = document.getElementById("diskPanel");
+    const settingsPanel = document.getElementById("settingsPanel");
     const simpleButton = document.getElementById("simpleModeToggle");
     const advancedButton = document.getElementById("advancedModeToggle");
     const diskButton = document.getElementById("diskAnalyzerToggle");
+    const settingsButton = document.getElementById("settingsModeToggle");
     const pageTitle = document.getElementById("pageTitle");
     const pageDescription = document.getElementById("pageDescription");
 
-    overviewPanel.hidden = advanced || disk;
+    overviewPanel.hidden = advanced || disk || settings;
     advancedPanel.hidden = !advanced;
     if (diskPanel) diskPanel.hidden = !disk;
-    simpleButton.classList.toggle("active", !advanced && !disk);
+    if (settingsPanel) settingsPanel.hidden = !settings;
+    simpleButton.classList.toggle("active", !advanced && !disk && !settings);
     advancedButton.classList.toggle("active", advanced);
     if (diskButton) diskButton.classList.toggle("active", disk);
-    simpleButton.toggleAttribute("aria-current", !advanced && !disk);
+    if (settingsButton) settingsButton.classList.toggle("active", settings);
+    simpleButton.toggleAttribute("aria-current", !advanced && !disk && !settings);
     advancedButton.toggleAttribute("aria-current", advanced);
     if (diskButton) diskButton.toggleAttribute("aria-current", disk);
+    if (settingsButton) settingsButton.toggleAttribute("aria-current", settings);
 
-    pageTitle.textContent = disk ? "Анализатор дисков" : advanced ? "Глубокая очистка" : "Общая очистка";
-    pageDescription.textContent = disk
-        ? "Изучайте, чем занято пространство на каждом доступном диске."
-        : advanced
-            ? "Точный контроль категорий и результатов. Выбирайте только то, назначение чего понимаете."
-            : "Проверяем только временные файлы. Корзина и загрузки — по отдельной галочке.";
+    pageTitle.textContent = settings ? "Настройки" : disk ? "Анализатор дисков" : advanced ? "Глубокая очистка" : "Общая очистка";
+    pageDescription.textContent = settings
+        ? "Настройте внешний вид программы под себя."
+        : disk
+            ? "Изучайте, чем занято пространство на дисках и отдельных папках."
+            : advanced
+                ? "Точный контроль категорий и результатов. Выбирайте только то, назначение чего понимаете."
+                : "Проверяем только временные файлы. Корзина и загрузки — по отдельной галочке.";
 }
 
 document.getElementById("simpleModeToggle")?.addEventListener("click", () => setWorkspaceMode("simple"));
 document.getElementById("advancedModeToggle")?.addEventListener("click", () => setWorkspaceMode("advanced"));
 document.getElementById("diskAnalyzerToggle")?.addEventListener("click", () => { setWorkspaceMode("disk"); window.chrome.webview.postMessage(JSON.stringify({type:"getDrives"})); });
+document.getElementById("settingsModeToggle")?.addEventListener("click", () => setWorkspaceMode("settings"));
 document.getElementById("openAdvancedButton")?.addEventListener("click", () => setWorkspaceMode("advanced"));
 
 setWorkspaceMode("simple");
@@ -1182,26 +1196,75 @@ window.chrome.webview.addEventListener("message", event => {
     $('clearHistoryButton')?.addEventListener('click',()=>{localStorage.removeItem(HISTORY_KEY);renderHistory();});renderHistory();
 })();
 
-/* Read-only full disk analysis */
+/* Read-only disk and folder explorer. Hidden/system entries are included by default. */
 (() => {
     const select = document.getElementById("driveSelect");
     const scan = document.getElementById("scanDriveButton");
+    const pick = document.getElementById("pickFolderButton");
+    const cancel = document.getElementById("cancelDiskScanButton");
+    const folderLabel = document.getElementById("selectedFolderPath");
+    const includeHidden = document.getElementById("includeHiddenFolders");
+    const clearFolder = document.getElementById("clearFolderButton");
     if (!select || !scan) return;
+
     const fmt = n => formatBytes(Number(n)||0);
+    let selectedFolder = "";
+
     function requestDrives() {
         select.innerHTML = '<option value="">Загрузка списка дисков…</option>';
         window.chrome.webview.postMessage(JSON.stringify({type:"getDrives"}));
     }
+    function targetPath() { return selectedFolder || select.value; }
+    function showTarget() {
+        folderLabel.textContent = selectedFolder || (select.value ? select.value + "\\\\" : "Выберите диск или папку");
+    }
+
+    select.addEventListener("change", () => {
+        selectedFolder = "";
+        showTarget();
+    });
+    pick?.addEventListener("click", () => {
+        window.chrome.webview.postMessage(JSON.stringify({type:"pickFolder"}));
+    });
+    clearFolder?.addEventListener("click", () => {
+        selectedFolder = "";
+        showTarget();
+    });
     scan.addEventListener("click", () => {
-        if (!select.value) return;
+        const target = targetPath();
+        if (!target || !lockOperation("disk-scan")) return;
         scan.disabled = true;
         scan.textContent = "Сканирование…";
+        cancel.disabled = false;
         document.getElementById("diskFolders").textContent = "Обходим папки и файлы…";
         document.getElementById("diskLargestFiles").textContent = "Сканирование…";
-        window.chrome.webview.postMessage(JSON.stringify({type:"scanDrive",path:select.value}));
+        document.getElementById("activityState").textContent = "Сканирование";
+        document.getElementById("activityState").dataset.state = "running";
+        document.getElementById("activityTitle").textContent = "Анализ: " + target;
+        document.getElementById("activityDetail").textContent = includeHidden?.checked
+            ? "Учитываем обычные, скрытые и системные папки."
+            : "Сканируем обычные папки; скрытые и системные пропускаются.";
+        document.getElementById("activityPercent").textContent = "…";
+        document.getElementById("activityBar").style.width = "0%";
+        document.getElementById("activityCount").textContent = "Подготовка обхода…";
+        window.chrome.webview.postMessage(JSON.stringify({
+            type:"scanDrive",
+            path:target,
+            includeHidden:!!includeHidden?.checked
+        }));
     });
+    cancel?.addEventListener("click", () => {
+        cancel.disabled = true;
+        cancel.textContent = "Останавливаем…";
+        window.chrome.webview.postMessage(JSON.stringify({type:"cancelDiskScan"}));
+    });
+
     window.chrome.webview.addEventListener("message", event => {
-        let data; try { data = typeof event.data === "string" ? JSON.parse(event.data) : event.data; } catch { return; }
+        let data;
+        try { data = typeof event.data === "string" ? JSON.parse(event.data) : event.data; }
+        catch { return; }
+        if (!data?.type) return;
+
         if (data.type === "driveList") {
             select.replaceChildren();
             for (const drive of data.drives || []) {
@@ -1211,41 +1274,138 @@ window.chrome.webview.addEventListener("message", event => {
                 select.append(option);
             }
             if (!select.options.length) {
-                const option = document.createElement("option"); option.textContent = "Диски не найдены"; option.value = ""; select.append(option);
+                const option = document.createElement("option");
+                option.textContent = "Диски не найдены";
+                option.value = "";
+                select.append(option);
             }
+            showTarget();
+        }
+        if (data.type === "folderPicked") {
+            selectedFolder = data.path || "";
+            showTarget();
         }
         if (data.type === "driveScanStarted") {
             document.getElementById("diskFiles").textContent = "Сканирование…";
             document.getElementById("diskBytes").textContent = "—";
-            document.getElementById("diskRoot").textContent = select.value;
+            document.getElementById("diskRoot").textContent = targetPath();
         }
         if (data.type === "driveScanProgress") {
             document.getElementById("diskFiles").textContent = Number(data.files||0).toLocaleString("ru-RU");
             document.getElementById("diskBytes").textContent = fmt(data.bytes);
+            document.getElementById("activityCount").textContent =
+                "Обработано файлов: " + Number(data.files||0).toLocaleString("ru-RU") + " · " + fmt(data.bytes);
+            document.getElementById("activityDetail").textContent = "Читаем доступные каталоги и метаданные файлов.";
         }
         if (data.type === "driveScanResult") {
-            scan.disabled = false; scan.textContent = "Сканировать диск";
+            unlockOperation();
+            scan.disabled = false;
+            scan.textContent = "Сканировать выбранное";
+            cancel.disabled = true;
+            cancel.textContent = "Остановить";
             document.getElementById("diskFiles").textContent = Number(data.files||0).toLocaleString("ru-RU");
             document.getElementById("diskBytes").textContent = fmt(data.bytes);
-            document.getElementById("diskRoot").textContent = data.root || select.value;
-            const folders = document.getElementById("diskFolders"); folders.replaceChildren();
+            document.getElementById("diskRoot").textContent = data.root || targetPath();
+            const folders = document.getElementById("diskFolders");
+            folders.replaceChildren();
             for (const item of data.folders || []) {
-                const row = document.createElement("div"); row.className = "disk-result-row";
-                const name = document.createElement("span"); name.textContent = item.name;
-                const size = document.createElement("b"); size.textContent = fmt(item.bytes);
-                row.append(name,size); folders.append(row);
+                const row = document.createElement("div");
+                row.className = "disk-result-row" + (item.protected ? " disk-protected" : "");
+                const name = document.createElement("span");
+                name.textContent = item.name;
+                name.title = item.purpose || item.name;
+                const size = document.createElement("b");
+                size.textContent = fmt(item.bytes);
+                if (item.protected) row.title = item.purpose || "Системная папка — удаление запрещено";
+                row.append(name,size);
+                folders.append(row);
             }
-            const files = document.getElementById("diskLargestFiles"); files.replaceChildren();
+            const files = document.getElementById("diskLargestFiles");
+            files.replaceChildren();
             for (const item of data.largestFiles || []) {
-                const row = document.createElement("div"); row.className = "disk-result-row";
-                const name = document.createElement("span"); name.textContent = item.path;
-                const size = document.createElement("b"); size.textContent = fmt(item.bytes);
-                row.append(name,size); files.append(row);
+                const row = document.createElement("div");
+                row.className = "disk-result-row";
+                const name = document.createElement("span");
+                name.textContent = item.path;
+                name.title = item.path;
+                const size = document.createElement("b");
+                size.textContent = fmt(item.bytes);
+                row.append(name,size);
+                files.append(row);
             }
             if (!folders.children.length) folders.textContent = "Папки не найдены или недоступны.";
             if (!files.children.length) files.textContent = "Файлы не найдены.";
+            document.getElementById("activityState").textContent = "Завершено";
+            document.getElementById("activityState").dataset.state = "done";
+            document.getElementById("activityTitle").textContent = "Анализ завершён";
+            document.getElementById("activityDetail").textContent = "Проверены все доступные элементы выбранного пути.";
+            document.getElementById("activityPercent").textContent = "100%";
+            document.getElementById("activityBar").style.width = "100%";
+            document.getElementById("activityCount").textContent =
+                Number(data.files||0).toLocaleString("ru-RU") + " файлов · " + fmt(data.bytes);
         }
-        if (data.type === "error") { scan.disabled = false; scan.textContent = "Сканировать диск"; }
+        if (data.type === "driveScanCancelled") {
+            unlockOperation();
+            scan.disabled = false;
+            scan.textContent = "Сканировать выбранное";
+            cancel.disabled = true;
+            cancel.textContent = "Остановить";
+            document.getElementById("activityState").textContent = "Остановлено";
+            document.getElementById("activityState").dataset.state = "done";
+            document.getElementById("activityTitle").textContent = "Сканирование остановлено";
+            document.getElementById("activityDetail").textContent = "Частичные результаты не сохранены.";
+            document.getElementById("activityPercent").textContent = "—";
+        }
+        if (data.type === "error") {
+            unlockOperation();
+            scan.disabled = false;
+            scan.textContent = "Сканировать выбранное";
+            cancel.disabled = true;
+            cancel.textContent = "Остановить";
+        }
     });
     requestDrives();
+    showTarget();
+})();
+
+/* Persistent visual customization */
+(() => {
+    const root = document.documentElement;
+    const key = "pc-cleaner-appearance-v1";
+    const defaults = {accent:"violet",density:"comfortable",motion:true};
+    const accentChoices = [...document.querySelectorAll("[data-accent]")];
+    const densityChoices = [...document.querySelectorAll("[data-density]")];
+    const motion = document.getElementById("motionSetting");
+
+    function apply(config, persist=true) {
+        const value = {...defaults,...config};
+        root.dataset.accent = value.accent;
+        root.dataset.density = value.density;
+        root.dataset.motion = value.motion ? "on" : "off";
+        accentChoices.forEach(button => button.classList.toggle("active",button.dataset.accent===value.accent));
+        densityChoices.forEach(button => button.classList.toggle("active",button.dataset.density===value.density));
+        if (motion) motion.checked = !!value.motion;
+        if (persist) localStorage.setItem(key,JSON.stringify(value));
+    }
+    let saved = defaults;
+    try { saved = {...defaults,...JSON.parse(localStorage.getItem(key)||"{}")}; } catch {}
+    apply(saved,false);
+    accentChoices.forEach(button => button.addEventListener("click",()=>apply({...saved,accent:button.dataset.accent})));
+    densityChoices.forEach(button => button.addEventListener("click",()=>apply({...saved,density:button.dataset.density})));
+    motion?.addEventListener("change",()=>apply({...saved,motion:motion.checked}));
+    document.getElementById("resetAppearanceButton")?.addEventListener("click",()=>{apply(defaults);saved={...defaults};});
+    const sync = () => { saved = {accent:root.dataset.accent||"violet",density:root.dataset.density||"comfortable",motion:root.dataset.motion!=="off"}; };
+    accentChoices.forEach(button => button.addEventListener("click",sync));
+    densityChoices.forEach(button => button.addEventListener("click",sync));
+    motion?.addEventListener("change",sync);
+})();
+
+/* The progress rings are real shortcuts, not decorative meters. */
+(() => {
+    const start = () => {
+        if (typeof activeOperation !== "undefined" && activeOperation) return;
+        document.getElementById("quickScanButton")?.click();
+    };
+    document.getElementById("heroProgressRing")?.addEventListener("click",start);
+    document.getElementById("summaryProgressAction")?.addEventListener("click",start);
 })();

@@ -39,6 +39,68 @@ namespace CleanupSafety
         return leftIt == normalizedLeft.end() && rightIt == normalizedRight.end();
     }
 
+    // Known Windows and application-data locations are readable for analysis,
+    // but must never become generic cleanup/deletion targets.
+    inline std::wstring ProtectedSystemFolderPurpose(const fs::path& path)
+    {
+        if (path.empty() || !path.is_absolute())
+            return {};
+
+        fs::path normalized = path.lexically_normal();
+        std::vector<fs::path> parts;
+        for (const auto& part : normalized.relative_path())
+            parts.push_back(part);
+        if (parts.empty())
+            return {};
+
+        const auto is = [](const fs::path& value, const wchar_t* name)
+        {
+            return SamePathComponent(value, fs::path(name));
+        };
+
+        const fs::path& top = parts.front();
+        if (is(top, L"Windows"))
+            return L"Папка Windows: системные компоненты, службы, драйверы и библиотеки операционной системы. Удаление может нарушить запуск Windows.";
+        if (is(top, L"Program Files") || is(top, L"Program Files (x86)"))
+            return L"Установленные программы и их компоненты. Удаление файлов вручную может повредить приложения и деинсталляторы.";
+        if (is(top, L"ProgramData"))
+            return L"Общие данные и настройки установленных программ и служб Windows. Не удаляйте содержимое вручную.";
+        if (is(top, L"System Volume Information"))
+            return L"Служебные данные тома: точки восстановления, индексирование и системные метаданные.";
+        if (is(top, L"$Recycle.Bin"))
+            return L"Системная корзина Windows. Её содержимое может включать файлы, которые пользователь ещё может восстановить.";
+        if (is(top, L"Recovery"))
+            return L"Средства восстановления Windows. Удаление может лишить компьютер возможности восстановиться.";
+        if (is(top, L"Boot"))
+            return L"Файлы загрузки Windows. Их изменение может сделать систему незагружаемой.";
+        if (is(top, L"PerfLogs"))
+            return L"Системные журналы производительности Windows.";
+        if (is(top, L"MSOCache"))
+            return L"Кэш установщика Microsoft Office, используемый для обслуживания и восстановления Office.";
+
+        for (const auto& part : parts)
+        {
+            if (is(part, L"AppData"))
+                return L"Данные и настройки приложений пользователя. Здесь могут храниться профили, базы данных, проекты и важные пользовательские параметры.";
+            if (is(part, L"WinSxS"))
+                return L"Хранилище компонентов Windows. Используется для обновления, восстановления и обслуживания системы.";
+            if (is(part, L"System32") || is(part, L"SysWOW64"))
+                return L"Системные исполняемые файлы, библиотеки и службы Windows.";
+            if (is(part, L"DriverStore"))
+                return L"Хранилище драйверов устройств Windows.";
+            if (is(part, L"Installer"))
+                return L"Кэш установщиков Windows Installer, необходимый для изменения, обновления и удаления программ.";
+            if (is(part, L"servicing"))
+                return L"Компоненты обслуживания и обновления Windows.";
+        }
+        return {};
+    }
+
+    inline bool IsProtectedSystemPath(const fs::path& path)
+    {
+        return !ProtectedSystemFolderPurpose(path).empty();
+    }
+
     inline bool IsDedicatedTempDirectory(const fs::path& path)
     {
         if (path.empty() || !path.is_absolute())
