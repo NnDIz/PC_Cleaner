@@ -275,7 +275,7 @@ button:disabled { opacity: .38; cursor: not-allowed; transform: none !important;
 
 
 /* v1.1.0 appearance controls and safer disk explorer */
-button.progress-ring,button.quick-clean-ring{font:inherit;color:inherit;cursor:pointer;appearance:none;-webkit-appearance:none;outline-offset:5px}
+button.progress-ring,button.quick-clean-ring{font:inherit;color:inherit;cursor:pointer;appearance:none;-webkit-appearance:none;border:0;padding:0;outline-offset:5px}
 button.progress-ring:hover,button.quick-clean-ring:hover{filter:brightness(1.13);transform:translateY(-2px);box-shadow:0 0 42px rgba(145,119,255,.2)}
 button.progress-ring:focus-visible,button.quick-clean-ring:focus-visible{outline:2px solid var(--cyan)}
 .quick-clean-ring{border:0}
