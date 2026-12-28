@@ -193,6 +193,32 @@ std::string JsonEscape(
     return result;
 }
 
+std::string JsonUnescape(const std::string& value)
+{
+    std::string result;
+    result.reserve(value.size());
+    for (size_t i = 0; i < value.size(); ++i)
+    {
+        if (value[i] != '\\\\' || i + 1 >= value.size())
+        {
+            result += value[i];
+            continue;
+        }
+        const char escaped = value[++i];
+        switch (escaped)
+        {
+        case '\\\\': result += '\\\\'; break;
+        case '"': result += '"'; break;
+        case '/': result += '/'; break;
+        case 'n': result += '\\n'; break;
+        case 'r': result += '\\r'; break;
+        case 't': result += '\\t'; break;
+        default: result += escaped; break;
+        }
+    }
+    return result;
+}
+
 const char* CategoryToString(
     CleanCategory category
 )
@@ -942,7 +968,10 @@ std::wstring BrowseForFolder(HWND owner)
 void StartDriveScan(const std::wstring& requestedRoot, bool includeHidden = true)
 {
     if (g_closing) return;
-    std::filesystem::path root(requestedRoot);
+    std::wstring normalizedRequest = requestedRoot;
+    if (normalizedRequest.size() == 2 && normalizedRequest[1] == L':')
+        normalizedRequest += L"\\";
+    std::filesystem::path root(normalizedRequest);
     std::error_code rootError;
     const DWORD attributes = GetFileAttributesW(root.c_str());
     if (root.empty() || !root.is_absolute() ||
@@ -1243,7 +1272,7 @@ void HandleWebMessage(
 
         if (command.empty())
             command = Extract("command");
-        requestedPath = Extract("path");
+        requestedPath = JsonUnescape(Extract("path"));
     }
 
     // --------------------------------------------------------
