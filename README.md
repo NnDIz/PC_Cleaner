@@ -26,7 +26,15 @@ Supported browser cache targets:
 
 The browser scan targets only known cache directories (Cache, Code Cache and GPUCache, plus Firefox cache2). It deliberately does not target cookies, passwords, browsing history, downloads, browser databases or Service Worker storage. Some files may be skipped if Windows or an application is using them.
 
-### Deep cleanup
+### Disk and folder analyzer
+
+The read-only analyzer can inspect an entire logical drive or a folder chosen by the user. Hidden and system-attributed folders are included by default; the option can be disabled. It skips inaccessible entries and reparse points, reports the largest folders and files, and supports cancellation. Known Windows, Program Files, ProgramData, recovery, driver-store and user AppData locations are labelled with their purpose. These locations are informational only and are not exposed as deletion targets by the analyzer.
+
+## Appearance settings
+
+The interface supports locally saved accent-color presets, compact/comfortable density and reduced motion. The overview progress rings are interactive shortcuts that start a fresh safe scan; they never trigger deletion.
+
+## Deep cleanup
 
 The advanced mode lets the user select individual categories and review category-level sizes before cleaning. The Recycle Bin is available only in this mode and should be treated as destructive: its contents are not recoverable through the Recycle Bin after it is emptied.
 
@@ -71,7 +79,7 @@ Keep the archive layout stable: `PC_Cleaner.exe`, `WebView2Loader.dll`, and `ui/
 
 ## Background operation lifecycle
 
-Cleanup and scan operations are serialized both at the application level and inside the Cleaner class. A scan is prepared before the UI is notified, so an immediate cancellation request cannot be overwritten by scan startup. Cleanup state is reset with an exception-safe guard. Worker threads are tracked, completed workers are reaped, and active workers are joined during application shutdown. Exceptions from background work are converted into UI errors rather than escaping a worker thread.
+Cleanup and scan operations are serialized by a native application-wide operation gate as well as inside the Cleaner class. The WebView disables competing controls while work is active, and the native message handler rejects competing commands even if a stale or forged UI message arrives. Disk scans can be cancelled without starting another operation. A scan is prepared before the UI is notified, so an immediate cancellation request cannot be overwritten by scan startup. Cleanup state is reset with an exception-safe guard. Worker threads are tracked, completed workers are reaped, and active workers are joined during application shutdown. Exceptions from background work are converted into UI errors rather than escaping a worker thread.
 
 ## Automated tests and release validation
 
