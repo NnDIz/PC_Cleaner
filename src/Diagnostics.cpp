@@ -104,17 +104,18 @@ double Percent(std::uint64_t part, std::uint64_t whole)
 std::string RunSystemDiagnostics()
 {
     CpuTimes cpuBefore{}, cpuAfter{};
-    const auto processesBefore = ReadProcesses();
 
+    // Keep the process sampling window inside the system CPU sampling window.
+    // This avoids counting process enumeration time outside the denominator.
     if (!ReadCpuTimes(cpuBefore))
         return R"({"type":"diagnosticsError","message":"Windows не предоставила счётчики загрузки процессора."})";
 
+    const auto processesBefore = ReadProcesses();
     Sleep(1100);
+    const auto processesAfter = ReadProcesses();
 
     if (!ReadCpuTimes(cpuAfter))
         return R"({"type":"diagnosticsError","message":"Не удалось получить повторные счётчики процессора."})";
-
-    const auto processesAfter = ReadProcesses();
     const auto elapsed = (cpuAfter.kernel - cpuBefore.kernel) + (cpuAfter.user - cpuBefore.user);
     const auto idle = cpuAfter.idle - cpuBefore.idle;
     const double cpuUsage = elapsed > idle ? Percent(elapsed - idle, elapsed) : 0.0;
@@ -148,8 +149,13 @@ std::string RunSystemDiagnostics()
     memory.dwLength = sizeof(memory);
     const bool memoryOk = GlobalMemoryStatusEx(&memory) != FALSE;
 
+    wchar_t windowsDirectory[MAX_PATH]{};
+    const UINT windowsLength = GetWindowsDirectoryW(windowsDirectory, MAX_PATH);
+    std::wstring systemDrive = windowsLength >= 3 && windowsLength < MAX_PATH
+        ? std::wstring(windowsDirectory, 3)
+        : L"C:\\";
     ULARGE_INTEGER available{}, total{}, free{};
-    const bool diskOk = GetDiskFreeSpaceExW(L"C:\\", &available, &total, &free) != FALSE;
+    const bool diskOk = GetDiskFreeSpaceExW(systemDrive.c_str(), &available, &total, &free) != FALSE;
 
     const double unattributed = std::max(0.0, cpuUsage - visibleProcessCpu);
     const bool hiddenLoad = cpuUsage >= 80.0 && visibleProcessCpu < cpuUsage * 0.55;
@@ -158,9 +164,12 @@ std::string RunSystemDiagnostics()
     json << std::fixed << std::setprecision(1);
     json << "{\"type\":\"diagnosticsResult\","
          << "\"cpu\":" << cpuUsage << ","
+         << "\"memoryAvailable\":" << (memoryOk ? "true" : "false") << ","
          << "\"memory\":" << (memoryOk ? memory.dwMemoryLoad : 0) << ","
          << "\"memoryUsed\":" << (memoryOk ? memory.ullTotalPhys - memory.ullAvailPhys : 0) << ","
          << "\"memoryTotal\":" << (memoryOk ? memory.ullTotalPhys : 0) << ","
+         << "\"diskAvailable\":" << (diskOk ? "true" : "false") << ","
+         << "\"diskDrive\":\"" << (systemDrive.size() >= 2 ? std::string(1, static_cast<char>(systemDrive[0])) : "C") << ":\","
          << "\"diskUsed\":" << (diskOk ? total.QuadPart - free.QuadPart : 0) << ","
          << "\"diskTotal\":" << (diskOk ? total.QuadPart : 0) << ","
          << "\"unattributedCpu\":" << unattributed << ","
