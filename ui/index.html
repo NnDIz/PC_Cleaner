@@ -6,6 +6,7 @@
     <meta name="color-scheme" content="dark">
     <title>PC Cleaner</title>
     <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="premium.css">
 </head>
 <body>
 <div class="app">
@@ -25,6 +26,7 @@
             <button class="nav-item active" id="simpleModeToggle" type="button" aria-current="page">
                 <span class="nav-icon">⌂</span><span>Обзор</span>
             </button>
+            <button class="nav-item" id="diskAnalyzerToggle" type="button"><span class="nav-icon">◫</span><span>Анализатор дисков</span></button>
             <button class="nav-item" id="advancedModeToggle" type="button">
                 <span class="nav-icon">⌘</span><span>Глубокая очистка</span>
                 <span class="nav-tag">EXPERT</span>
@@ -71,29 +73,31 @@
                 <div class="quick-clean-content">
                     <div class="quick-clean-badge"><span class="badge-pulse"></span>УМНАЯ БЕЗОПАСНАЯ ОЧИСТКА</div>
                     <h2 class="quick-clean-title">Больше свободного места.<br><span>Меньше лишнего.</span></h2>
-                    <p class="quick-clean-description">PC Cleaner проверит временные папки Windows и безопасные категории кэша. Вы увидите результат до удаления.</p>
+                    <p class="quick-clean-description">Проверяем только временные файлы пользователя и Windows. Корзина и «Загрузки» включаются отдельно — только по твоей галочке.</p>
                     <div class="quick-clean-result">
                         <div class="quick-clean-size" id="quickCleanSize">—</div>
                         <div class="quick-clean-files" id="quickCleanFiles">Готов к первой проверке</div>
                     </div>
                     <div class="quick-clean-actions">
                         <button id="quickScanButton" class="primary-button" type="button"><span class="button-icon">⌕</span>Проверить компьютер</button>
-                        <button id="quickCleanButton" class="secondary-button" type="button" disabled><span class="button-icon">✦</span>Очистить безопасное</button>
+                        <button id="quickCleanButton" class="secondary-button" type="button" disabled><span class="button-icon">✦</span>Очистить выбранное</button>
                     </div>
                     <div class="hero-footnote"><span>✓</span> Ничего не удаляется без вашего действия</div>
                 </div>
                 <div class="quick-clean-visual" aria-hidden="true">
                     <div class="visual-glow"></div>
-                    <div class="quick-clean-ring"><div class="quick-clean-ring-inner"><div class="visual-spark">✦</div><strong>PC</strong><small>CLEANER</small></div></div>
+                    <div class="quick-clean-ring" id="heroProgressRing"><div class="quick-clean-ring-inner"><div class="visual-spark">✦</div><strong id="heroProgressValue">0%</strong><small>ПРОГРЕСС</small></div></div>
                     <div class="orbit-dot"></div>
                 </div>
             </section>
 
-            <p class="safe-note"><span>i</span> Кэш сайтов загрузится заново при необходимости. Cookies, пароли, история и загрузки не удаляются; занятые Windows или приложениями файлы будут пропущены.</p>
+            <div class="simple-options"><strong>Дополнительные категории</strong><label><input id="simpleRecycleBin" type="checkbox"> Корзина <small id="simpleRecycleBinInfo">Будет очищена целиком после подтверждения</small></label><label><input id="simpleDownloads" type="checkbox"> Папка «Загрузки» <small id="simpleDownloadsInfo">Перед удалением покажем найденные файлы</small></label></div>
+            <div id="downloadsPreview" class="downloads-preview" hidden><div class="section-header"><div><h3>Файлы в папке «Загрузки»</h3><p>Проверьте список до очистки. Если файлов больше 500, остальные тоже входят в операцию.</p></div></div><div id="downloadsPreviewList" class="downloads-preview-list"></div></div>
+            <p class="safe-note"><span>i</span> По умолчанию сканируются только временные файлы. Личные файлы, корзина и загрузки не затрагиваются без отдельного выбора.</p>
 
             <section class="benefits-grid">
                 <article class="benefit-card"><div class="benefit-icon icon-violet">⌁</div><div><strong>Временные файлы</strong><p>Временные данные пользователя и Windows.</p></div><span class="benefit-check">✓</span></article>
-                <article class="benefit-card"><div class="benefit-icon icon-blue">◫</div><div><strong>Кэш браузеров</strong><p>Повторно загружаемые данные поддерживаемых браузеров.</p></div><span class="benefit-check">✓</span></article>
+                <article class="benefit-card"><div class="benefit-icon icon-blue">◫</div><div><strong>Только временные данные</strong><p>Без автоматического удаления браузерных данных и личных файлов.</p></div><span class="benefit-check">✓</span></article>
                 <article class="benefit-card"><div class="benefit-icon icon-green">◇</div><div><strong>Контроль перед очисткой</strong><p>Сначала проверка и расчёт, затем ваше подтверждение.</p></div><span class="benefit-check">✓</span></article>
             </section>
 
@@ -129,6 +133,14 @@
                 <button class="secondary-button" id="scanButton" type="button"><span class="button-icon">⌕</span>Проверить выбранное</button>
                 <button class="primary-button" id="cleanButton" type="button" disabled><span class="button-icon">✦</span>Очистить выбранное</button>
             </div>
+        </section>
+
+        <section id="diskPanel" class="mode-panel disk-panel" hidden>
+            <div class="advanced-intro"><div><div class="eyebrow">АНАЛИЗ ХРАНИЛИЩА</div><h2>Анализатор дисков</h2><p>Полное чтение выбранного диска: папки, вложенные каталоги и файлы. Ничего не удаляется.</p></div><div class="advanced-label">ТОЛЬКО ЧТЕНИЕ</div></div>
+            <div class="disk-toolbar"><label for="driveSelect">Выберите диск</label><select id="driveSelect"><option value="">Загрузка списка дисков…</option></select><button class="primary-button" id="scanDriveButton" type="button">Сканировать диск</button></div>
+            <div class="disk-summary"><div><small>Просканировано файлов</small><strong id="diskFiles">—</strong></div><div><small>Общий размер файлов</small><strong id="diskBytes">—</strong></div><div><small>Текущий диск</small><strong id="diskRoot">—</strong></div></div>
+            <div class="disk-columns"><section><h3>Самые объёмные папки</h3><div id="diskFolders" class="disk-results"><div class="activity-empty">Выберите диск и запустите сканирование.</div></div></section><section><h3>Самые большие файлы</h3><div id="diskLargestFiles" class="disk-results"><div class="activity-empty">Результаты появятся после сканирования.</div></div></section></div>
+            <p class="safe-note"><span>i</span> Сканер читает метаданные файлов, пропускает недоступные и системно защищённые каталоги, не следует по символическим ссылкам. Список крупнейших элементов ограничен для удобства, но статистика считается по всем доступным файлам.</p>
         </section>
 
         <section class="activity-panel" id="activityPanel" aria-live="polite">

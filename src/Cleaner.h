@@ -21,7 +21,8 @@ enum class CleanCategory
     Vivaldi = 8,
     Yandex = 9,
     Arc = 10,
-    RecycleBin = 11
+    RecycleBin = 11,
+    Downloads = 12
 };
 
 struct CategoryResult
@@ -40,6 +41,7 @@ struct CleanupResult
     std::uintmax_t freed = 0;
     std::uint64_t deleted = 0;
     std::uint64_t skipped = 0;
+    std::vector<std::filesystem::path> deletedPaths;
 };
 
 using CleanProgressCallback = std::function<void(

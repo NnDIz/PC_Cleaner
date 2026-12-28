@@ -129,6 +129,10 @@ namespace
             requiredCacheNames = { L"Cache", L"Code Cache", L"GPUCache" };
             break;
 
+        case CleanCategory::Downloads:
+            allowedRoot = GetEnvironmentPath(L"USERPROFILE") / L"Downloads";
+            break;
+
         case CleanCategory::RecycleBin:
         default:
             return false;
@@ -151,6 +155,9 @@ namespace
         ec.clear();
         const fs::path canonicalFile = fs::canonical(file, ec);
         if (ec || !IsPathInside(canonicalFile, canonicalRoot))
+            return false;
+
+        if (category == CleanCategory::Downloads && !IsPathInside(canonicalFile, canonicalRoot))
             return false;
 
         if (!requiredCacheNames.empty())
@@ -1333,6 +1340,24 @@ std::vector<CategoryResult> Cleaner::Scan(
     if (IsScanCancelled())
         return {};
 
+    if (IsSelected(categories, CleanCategory::Downloads))
+    {
+        const auto range = beginCategory(CleanCategory::Downloads);
+        const fs::path profile = GetEnvironmentPath(L"USERPROFILE");
+        const fs::path downloads = profile.empty() ? fs::path{} : profile / L"Downloads";
+        std::error_code downloadsEc;
+        if (!downloads.empty() && downloads.is_absolute() && fs::exists(downloads, downloadsEc) && !downloadsEc)
+        {
+            lastResults.push_back(ScanFolder(
+                CleanCategory::Downloads, L"Папка Загрузки", downloads,
+                progress, range.first, range.second));
+        }
+        else if (progress)
+        {
+            progress(range.second, CleanCategory::Downloads, L"Папка Загрузки недоступна");
+        }
+    }
+
     if (IsSelected(
         categories,
         CleanCategory::RecycleBin))
@@ -1469,117 +1494,11 @@ std::vector<CategoryResult> Cleaner::QuickScan(
                 L"Временные файлы Windows",
                 fs::path(windowsDir) / L"Temp",
                 progress,
-                18,
-                32
+                50,
+                100
             )
         );
     }
-
-    if (IsScanCancelled())
-        return {};
-
-    const wchar_t* localAppData = _wgetenv(L"LOCALAPPDATA");
-    const wchar_t* roamingAppData = _wgetenv(L"APPDATA");
-
-    if (localAppData && *localAppData)
-    {
-        const fs::path local(localAppData);
-
-        ScanBrowser(results, CleanCategory::Chrome, L"Google Chrome",
-            local / L"Google/Chrome/User Data", progress, 32, 40);
-        if (IsScanCancelled()) return {};
-
-        ScanBrowser(results, CleanCategory::Edge, L"Microsoft Edge",
-            local / L"Microsoft/Edge/User Data", progress, 40, 48);
-        if (IsScanCancelled()) return {};
-
-        ScanFirefox(results, progress, 48, 56);
-        if (IsScanCancelled()) return {};
-    }
-
-    if (roamingAppData && *roamingAppData)
-    {
-        const fs::path roaming(roamingAppData);
-
-        auto scanOperaCache = [&](CleanCategory category,
-                                  const std::wstring& name,
-                                  const fs::path& browserRoot,
-                                  int progressStart,
-                                  int progressEnd)
-        {
-            const int segment = (progressEnd - progressStart) / 3;
-            const std::array<std::wstring, 3> cacheNames =
-            {
-                L"Cache",
-                L"Code Cache",
-                L"GPUCache"
-            };
-
-            for (size_t i = 0; i < cacheNames.size(); ++i)
-            {
-                if (IsScanCancelled())
-                    return;
-
-                const int itemStart = progressStart + static_cast<int>(i) * segment;
-                const int itemEnd = (i == 2) ? progressEnd : itemStart + segment;
-
-                results.push_back(
-                    ScanFolder(
-                        category,
-                        name,
-                        browserRoot / cacheNames[i],
-                        progress,
-                        itemStart,
-                        itemEnd
-                    )
-                );
-            }
-        };
-
-        scanOperaCache(
-            CleanCategory::Opera,
-            L"Opera",
-            roaming / L"Opera Software/Opera Stable",
-            56,
-            65
-        );
-        if (IsScanCancelled()) return {};
-
-        scanOperaCache(
-            CleanCategory::OperaGX,
-            L"Opera GX",
-            roaming / L"Opera Software/Opera GX Stable",
-            65,
-            74
-        );
-    }
-
-    if (IsScanCancelled())
-        return {};
-
-    if (localAppData && *localAppData)
-    {
-        const fs::path local(localAppData);
-
-        ScanBrowser(results, CleanCategory::Brave, L"Brave",
-            local / L"BraveSoftware/Brave-Browser/User Data", progress, 74, 80);
-        if (IsScanCancelled()) return {};
-
-        ScanBrowser(results, CleanCategory::Vivaldi, L"Vivaldi",
-            local / L"Vivaldi/User Data", progress, 80, 85);
-        if (IsScanCancelled()) return {};
-
-        ScanBrowser(results, CleanCategory::Yandex, L"Яндекс Браузер",
-            local / L"Yandex/YandexBrowser/User Data", progress, 85, 91);
-        if (IsScanCancelled()) return {};
-
-        ScanBrowser(results, CleanCategory::Arc, L"Arc",
-            local / L"Arc/User Data", progress, 91, 96);
-        if (IsScanCancelled()) return {};
-    }
-
-    if (IsScanCancelled())
-        return {};
 
     lastResults = results;
     scanCompleted.store(true);
@@ -1670,6 +1589,10 @@ CleanupResult Cleaner::Clean(
             {
                 result.freed += recycleSize;
                 result.deleted += recycleFiles;
+                result.deletedPaths.emplace_back(
+                    L"Корзина: удалено " + std::to_wstring(recycleFiles) +
+                    L" элементов (имена отдельных файлов недоступны через системный вызов очистки)"
+                );
             }
             else
             {
@@ -1701,6 +1624,7 @@ CleanupResult Cleaner::Clean(
                 {
                     result.freed += deletedSize;
                     result.deleted++;
+                    result.deletedPaths.push_back(file);
                 }
                 else
                 {
@@ -1732,16 +1656,7 @@ CleanupResult Cleaner::QuickClean(const CleanProgressCallback& progress)
     const std::vector<CleanCategory> categories =
     {
         CleanCategory::UserTemp,
-        CleanCategory::WindowsTemp,
-        CleanCategory::Chrome,
-        CleanCategory::Edge,
-        CleanCategory::Firefox,
-        CleanCategory::Opera,
-        CleanCategory::OperaGX,
-        CleanCategory::Brave,
-        CleanCategory::Vivaldi,
-        CleanCategory::Yandex,
-        CleanCategory::Arc
+        CleanCategory::WindowsTemp
     };
 
     return Clean(categories, progress);
