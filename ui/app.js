@@ -26,7 +26,7 @@ if (heroProgressValue && percent) {
         heroProgressValue.textContent = percent.textContent;
         const value = Math.max(0, Math.min(100, Number.parseInt(percent.textContent, 10) || 0));
         if (heroProgressRing) {
-            heroProgressRing.style.background = `conic-gradient(from 25deg, #9b87ff ${value * 3.6}deg, rgba(255,255,255,.06) ${value * 3.6}deg)`;
+            heroProgressRing.style.background = `conic-gradient(from 25deg, var(--accent) ${value * 3.6}deg, rgba(255,255,255,.06) ${value * 3.6}deg)`;
         }
     };
     new MutationObserver(mirrorProgress).observe(percent, { childList: true, characterData: true, subtree: true });
@@ -1393,7 +1393,7 @@ window.chrome.webview.addEventListener("message", event => {
     accentChoices.forEach(button => button.addEventListener("click",()=>apply({...saved,accent:button.dataset.accent})));
     densityChoices.forEach(button => button.addEventListener("click",()=>apply({...saved,density:button.dataset.density})));
     motion?.addEventListener("change",()=>apply({...saved,motion:motion.checked}));
-    document.getElementById("resetAppearanceButton")?.addEventListener("click",()=>apply(defaults));
+    document.getElementById("resetAppearanceButton")?.addEventListener("click",()=>{apply(defaults);saved={...defaults};});
     const sync = () => { saved = {accent:root.dataset.accent||"violet",density:root.dataset.density||"comfortable",motion:root.dataset.motion!=="off"}; };
     accentChoices.forEach(button => button.addEventListener("click",sync));
     densityChoices.forEach(button => button.addEventListener("click",sync));
