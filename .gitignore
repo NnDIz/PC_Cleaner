@@ -23,3 +23,7 @@
 # OS files
 .DS_Store
 Thumbs.db
+
+# Temporary editor snapshots and broken working copies
+*.BROKEN_CURRENT
+*.before_*
