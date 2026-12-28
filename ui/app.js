@@ -997,17 +997,17 @@ function setWorkspaceMode(mode)
     const pageTitle = document.getElementById("pageTitle");
     const pageDescription = document.getElementById("pageDescription");
 
-    overviewPanel.hidden = advanced || disk || settings;
+    overviewPanel.hidden = advanced || disk || diagnostics || settings;
     advancedPanel.hidden = !advanced;
     if (diskPanel) diskPanel.hidden = !disk;
     if (settingsPanel) settingsPanel.hidden = !settings;
     if (diagnosticsPanel) diagnosticsPanel.hidden = !diagnostics;
-    simpleButton.classList.toggle("active", !advanced && !disk && !settings);
+    simpleButton.classList.toggle("active", !advanced && !disk && !diagnostics && !settings);
     advancedButton.classList.toggle("active", advanced);
     if (diskButton) diskButton.classList.toggle("active", disk);
     if (settingsButton) settingsButton.classList.toggle("active", settings);
     if (diagnosticsButton) diagnosticsButton.classList.toggle("active", diagnostics);
-    simpleButton.toggleAttribute("aria-current", !advanced && !disk && !settings);
+    simpleButton.toggleAttribute("aria-current", !advanced && !disk && !diagnostics && !settings);
     advancedButton.toggleAttribute("aria-current", advanced);
     if (diskButton) diskButton.toggleAttribute("aria-current", disk);
     if (settingsButton) settingsButton.toggleAttribute("aria-current", settings);
