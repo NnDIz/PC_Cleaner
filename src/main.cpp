@@ -4,6 +4,7 @@
 #include <WebView2.h>
 
 #include "Cleaner.h"
+#include "CleanupSafety.h"
 #include "UpdateManager.h"
 #include <regex>
 
