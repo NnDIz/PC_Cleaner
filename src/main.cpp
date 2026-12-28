@@ -1260,6 +1260,18 @@ void HandleWebMessage(
             );
     }
 
+    // A single native operation gate protects the entire application.
+    // UI disabling is convenience only; this guard also rejects forged or stale WebView commands.
+    if (g_operationInProgress.load() &&
+        command != "cancelscan" &&
+        command != "canceldiskscan")
+    {
+        QueueWebMessage(
+            R"({"type":"error","message":"Сейчас выполняется другая операция. Дождитесь её завершения или остановите сканирование."})"
+        );
+        return;
+    }
+
     // --------------------------------------------------------
     // SELECTED CATEGORY OPERATIONS
     if (command == "scanselected")
